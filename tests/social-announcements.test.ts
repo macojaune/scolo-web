@@ -228,8 +228,8 @@ test('settlement counts distinct winners and excludes refunds and replay bonuses
   const settled = await service.settleRound({ roundId, observedAt: new Date(START + 1000), tool: 'sandale' })
   assert.equal(settled.totalRefunded, 2); assert.equal(settled.totalReplayBonus, 2)
   const text = String((await client.execute('SELECT content FROM scolo_tweet_outbox')).rows[0]!.content)
-  assert.match(text, /@Alice remporte 5 zikak/)
-  assert.doesNotMatch(text, /7 zikak|9 zikak|2 gagnants/)
+  assert.match(text, /@Alice remporte 10 zikak/)
+  assert.doesNotMatch(text, /12 zikak|14 zikak|2 gagnants/)
   assert.match(text, /Manche terminée après 12 j/)
 })
 

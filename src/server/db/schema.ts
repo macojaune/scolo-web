@@ -162,6 +162,7 @@ export const scoloRounds = sqliteTable('scolo_rounds', {
   openedAt: integer('opened_at', { mode: 'timestamp_ms' }).notNull(),
   status: text('status', { enum: ['open', 'settled'] }).notNull(),
   closedAt: integer('closed_at', { mode: 'timestamp_ms' }),
+  startingPot: integer('starting_pot').notNull().default(0),
 })
 
 export const scoloPredictions = sqliteTable('scolo_predictions', {
@@ -180,7 +181,7 @@ export const scoloWalletEntries = sqliteTable('scolo_wallet_entries', {
   id: text('id').primaryKey(),
   playerId: text('player_id').notNull().references(() => scoloPlayers.id),
   amount: integer('amount').notNull(),
-  kind: text('kind', { enum: ['welcome', 'reserve', 'payout', 'refund', 'fixture', 'round_bonus', 'arcade_bonus'] }).notNull(),
+  kind: text('kind', { enum: ['welcome', 'reserve', 'payout', 'refund', 'fixture', 'round_bonus', 'arcade_bonus', 'starting_pot'] }).notNull(),
   reference: text('reference').notNull().unique(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 })
@@ -191,6 +192,7 @@ export const scoloSettlements = sqliteTable('scolo_settlements', {
   tool: text('tool').notNull(),
   declaredAt: integer('declared_at', { mode: 'timestamp_ms' }).notNull(),
   pot: integer('pot').notNull(),
+  startingPotDistributed: integer('starting_pot_distributed').notNull().default(0),
   totalRefunded: integer('total_refunded').notNull(),
   winningDistanceMs: integer('winning_distance_ms'),
   nextRoundId: text('next_round_id').notNull().references(() => scoloRounds.id),

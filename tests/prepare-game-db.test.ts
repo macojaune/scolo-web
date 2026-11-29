@@ -124,7 +124,7 @@ test('CLI defaults to read-only and requires an explicit valid identity before w
 test('social milestone migration preserves pending progress, receipts and existing messages on repeat', async t => {
   const { client } = await fixture(t)
   await prepareGameDatabase(client, { apply: true })
-  await client.execute("INSERT INTO scolo_rounds VALUES ('synthetic-social-round',100,'open',NULL)")
+  await client.execute("INSERT INTO scolo_rounds (id,opened_at,status) VALUES ('synthetic-social-round',100,'open')")
   await client.execute("INSERT INTO scolo_participation_progress VALUES ('synthetic-social-round',25,50)")
   await client.execute("INSERT INTO scolo_participation_tweets (id,round_id,content,status,created_at,attempted_at) VALUES ('synthetic-message','synthetic-social-round','Original message','sending',100,101)")
   await client.execute("INSERT INTO scolo_participation_buffer_posts VALUES ('synthetic-message','synthetic-provider-post','synthetic-channel',102,3)")

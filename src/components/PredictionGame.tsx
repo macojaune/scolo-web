@@ -2,6 +2,7 @@ import { SignInButton } from '@clerk/nextjs'
 import { useEffect, useRef, useState } from 'react'
 import ZikakLabel from '~/components/ZikakLabel'
 import PersonalTickets from '~/components/PersonalTickets'
+import { STARTING_POT } from '~/game/starting-pot'
 import type { PublicGame } from '~/server/game/types'
 import { api, type RouterOutputs } from '~/utils/api'
 import {
@@ -181,9 +182,16 @@ export default function PredictionGame({
     ])
   )
   const selected = groups.get(day)
+  const { startingPot, pot, predictionCount } = game.round
+  const distanceLabel = `à ${STARTING_POT.maxDistanceDays} jours près`
+  const opensRound = predictionCount === 0 && startingPot > 0
   const odds =
     validDay && validStake
-      ? (game.round.pot + amount) / ((selected?.totalStake ?? 0) + amount)
+      ? (pot + amount) / ((selected?.totalStake ?? 0) + amount)
+      : null
+  const oddsWithStartingPot =
+    validDay && validStake && startingPot > 0
+      ? (pot + startingPot + amount) / ((selected?.totalStake ?? 0) + amount)
       : null
   const past = Boolean(day && today && day < today)
   const days = windowStart
@@ -300,20 +308,18 @@ export default function PredictionGame({
       <header className="game-heading">
         <div>
           <h2 id="game-title">Parie sur la prochaine rencontre.</h2>
-          <p>Choisis une date. Le jour le plus proche remporte la cagnotte.</p>
+          <p>Choisis une date. Le jour le plus proche remporte la cagnotte des mises.</p>
         </div>
-        <div className="game-pot">
-          <span>La cagnotte</span>
-          <strong>
-            {formatPoints(game.round.pot)}{' '}
-            <small>
-              <ZikakLabel />
-            </small>
-          </strong>
-          <span>
-            {game.round.participantCount} joueurs · {game.round.predictionCount}{' '}
-            paris
-          </span>
+        <div className="game-pots">
+          <div className="game-pot">
+            <span>Cagnotte des mises</span>
+            <strong>{formatPoints(pot)} <small><ZikakLabel /></small></strong>
+            <span>{game.round.participantCount} joueurs · {predictionCount} paris</span>
+          </div>
+          <div className="game-pot">
+            <span>Cagnotte de départ</span>
+            <strong>{formatPoints(startingPot)} <small><ZikakLabel /></small></strong>
+          </div>
         </div>
       </header>
       <ol className="play-instructions" aria-label="Comment parier">
@@ -422,7 +428,7 @@ export default function PredictionGame({
                 disabled={bet.isPending || (isPast && !activity)}
                 aria-pressed={day === date}
                 aria-current={todayCell ? 'date' : undefined}
-                aria-label={`${formatDate(asDate(date), { year: 'numeric' })}${todayCell ? ', aujourd’hui' : ''}, ${activity ? `${activity.predictionCount} paris au total, ${activity.totalStake} Zikak, cote ${formatPoints(activity.odds)}` : 'aucun pari'}${mine ? `, dont ${mine.count} pour toi, ${mine.stake} Zikak misés` : ''}${isPast ? ', date passée' : ''}`}
+                aria-label={`${formatDate(asDate(date), { year: 'numeric' })}${todayCell ? ', aujourd’hui' : ''}, ${activity ? `${activity.predictionCount} paris au total, ${activity.totalStake} Zikak, mises seules ×${formatPoints(activity.odds)}` : 'aucun pari'}${activity && startingPot > 0 ? `, ×${formatPoints(activity.oddsWithStartingPot)} si tu tombes ${distanceLabel}` : ''}${mine ? `, dont ${mine.count} pour toi, ${mine.stake} Zikak misés` : ''}${isPast ? ', date passée' : ''}`}
                 onClick={() => chooseDay(date)}
               >
                 {mine && (
@@ -456,10 +462,18 @@ export default function PredictionGame({
                     <b>×{formatPoints(activity.odds)}</b>
                   </span>
                 )}
+                {activity && startingPot > 0 && (
+                  <span className="calendar-activity">
+                    <b>×{formatPoints(activity.oddsWithStartingPot)}*</b>
+                  </span>
+                )}
               </button>
             )
           })}
         </div>
+        {startingPot > 0 && predictionCount > 0 && (
+          <p className="calendar-invitation">* Cote avec la cagnotte de départ si tu gagnes en tombant {distanceLabel}.</p>
+        )}
         {day ? (
           <section
             className="calendar-selection"
@@ -555,13 +569,17 @@ export default function PredictionGame({
                 <div className="payout-preview" aria-live="polite">
                   {odds ? (
                     <>
-                      <span>Si ton pari gagne, tu reçois</span>
+                      {opensRound && <span>Tu ouvres la manche. Vise juste pour rafler la cagnotte de départ !</span>}
+                      <span>Si ton pari gagne{oddsWithStartingPot && ` ${distanceLabel}`}, tu reçois</span>
                       <strong>
-                        {formatPoints(amount * odds)} <small>Zikak</small>
+                        {formatPoints(amount * (oddsWithStartingPot ?? odds))} <small>Zikak</small>
                       </strong>
                       <p>
-                        Estimation, mise comprise · cote ×{formatPoints(odds)}
+                        Estimation, mise comprise · cote ×{formatPoints(oddsWithStartingPot ?? odds)}
                       </p>
+                      {oddsWithStartingPot && (
+                        <p>Mises seules{opensRound ? ' · tu récupères ta mise' : ` · ${formatPoints(amount * odds)} Zikak, cote ×${formatPoints(odds)}`}.</p>
+                      )}
                     </>
                   ) : (
                     <p>Choisis une mise d&apos;au moins 1 Zikak.</p>
@@ -636,7 +654,7 @@ export default function PredictionGame({
                 )}
                 <p className="bet-odds-note">
                   La cote change avec les mises. Si deux jours sont à égalité,
-                  leurs paris gagnants se partagent la cagnotte.
+                  leurs paris gagnants se partagent les mises.
                 </p>
               </form>
             )}
@@ -666,8 +684,14 @@ export default function PredictionGame({
           <dl>
             <div className="last-result-payout">
               <dt>Zikak distribués</dt>
-              <dd>{formatPoints(result.pot)} <span>Zikak</span></dd>
+              <dd>{formatPoints(result.pot + result.startingPotDistributed)} <span>Zikak</span></dd>
             </div>
+            {(result.startingPotDistributed > 0 || result.startingPotCarried > 0) && (
+              <div>
+                <dt>Cagnotte de départ {result.startingPotDistributed > 0 ? 'gagnée' : 'reportée'}</dt>
+                <dd>{formatPoints(result.startingPotDistributed || result.startingPotCarried)} <span>Zikak</span></dd>
+              </div>
+            )}
             <div className="last-result-distance">
               <dt>{winningDays === null ? 'Résultat' : 'Meilleur écart'}</dt>
               <dd>{winningDays === null
@@ -684,8 +708,13 @@ export default function PredictionGame({
         <div>
           <p>
             Le jour le plus proche de la prochaine rencontre gagne, avant ou
-            après. Si plusieurs paris gagnent, la cagnotte est partagée selon
-            leurs mises.
+            après. Si plusieurs paris gagnent, ils se partagent la cagnotte des
+            mises au prorata de ce qu’ils ont misé.
+          </p>
+          <p>
+            Le jeu ajoute {STARTING_POT.amount} Zikak à la cagnotte de départ à chaque manche.
+            Les paris gagnants se la partagent selon leurs mises s’ils tombent {distanceLabel}.
+            Sinon, ou si aucun pari ne compte, elle s’ajoute à celle de la manche suivante.
           </p>
           <p>
             La cote indique combien ta mise pourrait rapporter, mise comprise.
@@ -694,8 +723,8 @@ export default function PredictionGame({
           </p>
           <p>
             Tu peux miser sur plusieurs dates, autant que ton solde le permet.
-            Les dates sont celles de Guadeloupe. Les paris posés après la
-            rencontre sont remboursés, même si je la déclare plus tard.
+            Les dates sont celles de Guadeloupe. Les paris posés au moment de la
+            rencontre ou après sont remboursés, même si je la déclare plus tard.
           </p>
           <p>
             Tu reçois 3 Zikak pour commencer. À la fin d&apos;une manche, si tu

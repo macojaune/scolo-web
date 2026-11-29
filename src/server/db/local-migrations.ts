@@ -5,8 +5,9 @@ import { bufferPostsSchema, participationBufferPostsSchema } from '../social/buf
 import { tweetOutboxSchema } from '../social/tweet-outbox'
 import { zikakOutboxSchema } from '../zikak/outbox'
 import { pointJobsSchema } from '../zikak/jobs'
+import { STARTING_POT } from '../../game/starting-pot'
 
-export const GAME_SCHEMA_VERSION = '2026-11-07-arcade-weapons-v7'
+export const GAME_SCHEMA_VERSION = '2026-11-29-starting-pot-v8'
 
 // Repeatable bootstrap. Historical auth, credits and bets are neither
 // rewritten nor considered spendable Zikak. CHECKs also protect direct SQL use.
@@ -14,7 +15,7 @@ const walletEntriesDefinition = `(
   id TEXT PRIMARY KEY NOT NULL,
   player_id TEXT NOT NULL REFERENCES scolo_players(id),
   amount INTEGER NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('welcome', 'reserve', 'payout', 'refund', 'fixture', 'round_bonus', 'arcade_bonus')),
+  kind TEXT NOT NULL CHECK (kind IN ('welcome', 'reserve', 'payout', 'refund', 'fixture', 'round_bonus', 'arcade_bonus', 'starting_pot')),
   reference TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL
 )`
@@ -41,7 +42,8 @@ const statements = [
     id TEXT PRIMARY KEY NOT NULL,
     opened_at INTEGER NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('open', 'settled')),
-    closed_at INTEGER
+    closed_at INTEGER,
+    starting_pot INTEGER NOT NULL DEFAULT 0 CHECK (starting_pot BETWEEN 0 AND 9007199254740991)
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS scolo_one_open_round ON scolo_rounds(status) WHERE status = 'open'`,
   `CREATE TABLE IF NOT EXISTS scolo_predictions (
@@ -68,7 +70,8 @@ const statements = [
     total_refunded INTEGER NOT NULL CHECK (total_refunded >= 0),
     winning_distance_ms INTEGER,
     next_round_id TEXT NOT NULL REFERENCES scolo_rounds(id),
-    appearance_id INTEGER NOT NULL REFERENCES "scolo-data"(id)
+    appearance_id INTEGER NOT NULL REFERENCES "scolo-data"(id),
+    starting_pot_distributed INTEGER NOT NULL DEFAULT 0 CHECK (starting_pot_distributed >= 0)
   )`,
   `CREATE TABLE IF NOT EXISTS scolo_history_additions (
     idempotency_key TEXT PRIMARY KEY NOT NULL,
@@ -114,8 +117,17 @@ async function applyGameMigration(client: Client) {
       const columns = (await transaction.execute(`PRAGMA table_info(${table})`)).rows
       if (!columns.some(column => column.name === 'points')) await transaction.execute(`ALTER TABLE ${table} ADD COLUMN points INTEGER NOT NULL DEFAULT 0`)
     }
+    const roundColumns = (await transaction.execute('PRAGMA table_info(scolo_rounds)')).rows
+    if (!roundColumns.some(column => column.name === 'starting_pot')) {
+      await transaction.execute('ALTER TABLE scolo_rounds ADD COLUMN starting_pot INTEGER NOT NULL DEFAULT 0 CHECK (starting_pot BETWEEN 0 AND 9007199254740991)')
+      await transaction.execute({ sql: "UPDATE scolo_rounds SET starting_pot = ? WHERE status = 'open'", args: [STARTING_POT.amount] })
+    }
+    const settlementColumns = (await transaction.execute('PRAGMA table_info(scolo_settlements)')).rows
+    if (!settlementColumns.some(column => column.name === 'starting_pot_distributed')) {
+      await transaction.execute('ALTER TABLE scolo_settlements ADD COLUMN starting_pot_distributed INTEGER NOT NULL DEFAULT 0 CHECK (starting_pot_distributed >= 0)')
+    }
     const definition = (await transaction.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'scolo_wallet_entries'")).rows[0]!
-    if (!String(definition.sql).includes("'arcade_bonus'")) {
+    if (!String(definition.sql).includes("'starting_pot'")) {
       // SQLite cannot ALTER a CHECK. Preserve every entry and any explicit
       // index/trigger while replacing only this table, in the same transaction.
       const attachments = (await transaction.execute("SELECT sql FROM sqlite_master WHERE tbl_name = 'scolo_wallet_entries' AND type IN ('index', 'trigger') AND sql IS NOT NULL")).rows
