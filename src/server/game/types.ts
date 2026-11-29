@@ -36,6 +36,7 @@ export interface PredictionGroup {
   predictionCount: number
   participantCount: number
   odds: number
+  oddsWithStartingPot: number
 }
 export interface Appearance {
   id: number
@@ -59,6 +60,8 @@ export interface SettlementResult {
   observedAt: string
   tool: string
   pot: number
+  startingPotDistributed: number
+  startingPotCarried: number
   totalRefunded: number
   /** Extra points for losing participants with zero balance after refunds/payouts; separate from the pot. */
   totalReplayBonus: number
@@ -78,6 +81,7 @@ export interface PublicGame {
     id: string
     openedAt: string
     pot: number
+    startingPot: number
     predictionCount: number
     participantCount: number
     groups: PredictionGroup[]

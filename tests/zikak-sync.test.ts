@@ -118,6 +118,7 @@ test('settlement snapshots each subject once; no batch is frozen before identity
         ['welcome', 3],
         ['reserve', -3],
         ['payout', 6],
+        ['starting_pot', 5],
       ],
       [
         ['welcome', 3],
@@ -228,7 +229,7 @@ test('large subject journal is chunked in original order and later rounds enqueu
   )
   assert.deepEqual(
     jobs.map((j) => j.length),
-    [500, 3]
+    [500, 4]
   )
   const refs = (await client.execute('SELECT id FROM scolo_wallet_entries ORDER BY rowid')).rows.map((row) =>
     String(row.id)
@@ -256,6 +257,7 @@ test('large subject journal is chunked in original order and later rounds enqueu
     [
       ['reserve', -1],
       ['payout', 1],
+      ['starting_pot', 5],
     ]
   )
   const payloads: string[] = []

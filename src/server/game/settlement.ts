@@ -1,4 +1,5 @@
 import { GameError, type SettlementEntry } from './types'
+import { STARTING_POT } from '../../game/starting-pot'
 
 export interface SettlementTicket {
   id: string
@@ -45,8 +46,28 @@ export function calculateReplayBonuses(tickets: SettlementTicket[], entries: Set
     .map(ticket => ({ playerId: ticket.playerId, playerName: ticket.playerName, amount: 2 }))
 }
 
+function distributePot(pot: number, winners: SettlementTicket[]) {
+  const payouts = new Map<string, number>()
+  const winningStake = safeTotal(winners.map(ticket => ticket.stake))
+  if (winningStake === 0) return payouts
+
+  const denominator = BigInt(winningStake)
+  const parts = winners.map(ticket => {
+    const numerator = BigInt(pot) * BigInt(ticket.stake)
+    return { ticket, amount: Number(numerator / denominator), remainder: numerator % denominator }
+  })
+  let remaining = pot - safeTotal(parts.map(part => part.amount))
+  parts.sort((a, b) => a.remainder !== b.remainder
+    ? (a.remainder > b.remainder ? -1 : 1)
+    : a.ticket.createdAt - b.ticket.createdAt || a.ticket.id.localeCompare(b.ticket.id))
+  for (const part of parts) {
+    payouts.set(part.ticket.id, part.amount + (remaining-- > 0 ? 1 : 0))
+  }
+  return payouts
+}
+
 /** Score civil days. The exact observation instant still determines late-ticket refunds. */
-export function calculateSettlement(tickets: SettlementTicket[], observedAt: number, balances: ReadonlyMap<string, number> = new Map()) {
+export function calculateSettlement(tickets: SettlementTicket[], observedAt: number, balances: ReadonlyMap<string, number> = new Map(), startingPot = 0) {
   const eligible = tickets.filter(ticket => ticket.createdAt < observedAt)
   const refunds = tickets.filter(ticket => ticket.createdAt >= observedAt)
   const pot = safeTotal(eligible.map(ticket => ticket.stake))
@@ -57,23 +78,12 @@ export function calculateSettlement(tickets: SettlementTicket[], observedAt: num
     ? eligible.reduce((closest, ticket) => Math.min(closest, distance(ticket)), Infinity)
     : null
   const winners = eligible.filter(ticket => distance(ticket) === winningDistanceMs)
-  const winningStake = safeTotal(winners.map(ticket => ticket.stake))
-  const payouts = new Map<string, number>()
-
-  if (winningStake > 0) {
-    const denominator = BigInt(winningStake)
-    const parts = winners.map(ticket => {
-      const numerator = BigInt(pot) * BigInt(ticket.stake)
-      return { ticket, amount: Number(numerator / denominator), remainder: numerator % denominator }
-    })
-    let remaining = pot - safeTotal(parts.map(part => part.amount))
-    parts.sort((a, b) => a.remainder !== b.remainder
-      ? (a.remainder > b.remainder ? -1 : 1)
-      : a.ticket.createdAt - b.ticket.createdAt || a.ticket.id.localeCompare(b.ticket.id))
-    for (const part of parts) {
-      payouts.set(part.ticket.id, part.amount + (remaining-- > 0 ? 1 : 0))
-    }
-  }
+  const payouts = distributePot(pot, winners)
+  const startingPotDistributed = winningDistanceMs !== null && winningDistanceMs <= STARTING_POT.maxDistanceDays * DAY_MS
+    ? startingPot
+    : 0
+  const startingPotCarried = startingPot - startingPotDistributed
+  const startingPotPayouts = distributePot(startingPotDistributed, winners)
 
   const entries: SettlementEntry[] = tickets.map(ticket => {
     const refunded = ticket.createdAt >= observedAt
@@ -84,9 +94,12 @@ export function calculateSettlement(tickets: SettlementTicket[], observedAt: num
       predictedAt: new Date(ticket.predictedAt).toISOString(),
       stake: ticket.stake,
       outcome: refunded ? 'refunded' : won ? 'won' : 'lost',
-      payout: refunded ? ticket.stake : (payouts.get(ticket.id) ?? 0),
+      payout: refunded ? ticket.stake : safeTotal([payouts.get(ticket.id) ?? 0, startingPotPayouts.get(ticket.id) ?? 0]),
     }
   })
   const replayBonuses = calculateReplayBonuses(tickets, entries, balances).map(({ playerName, amount }) => ({ playerName, amount }))
-  return { pot, totalRefunded, winningDistanceMs, entries, replayBonuses, totalReplayBonus: safeTotal(replayBonuses.map(bonus => bonus.amount)) }
+  return {
+    pot, startingPotDistributed, startingPotCarried, startingPotPayouts, totalRefunded, winningDistanceMs,
+    entries, replayBonuses, totalReplayBonus: safeTotal(replayBonuses.map(bonus => bonus.amount)),
+  }
 }

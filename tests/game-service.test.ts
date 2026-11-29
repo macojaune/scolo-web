@@ -153,7 +153,7 @@ test('legacy timestamps on the same day share odds and wins without rewriting th
   time(START + 2 * DAY)
   const result = await service.settleRound({ roundId, observedAt: new Date('2030-01-02T23:30:00.000Z'), tool: 'sandale' })
   assert.equal(result.winningDistanceMs, 0)
-  assert.deepEqual(result.entries.map(entry => [entry.playerName, entry.outcome, entry.payout]), [['Alice', 'won', 4], ['Bob', 'won', 2], ['Carol', 'lost', 0]])
+  assert.deepEqual(result.entries.map(entry => [entry.playerName, entry.outcome, entry.payout]), [['Alice', 'won', 7], ['Bob', 'won', 4], ['Carol', 'lost', 0]])
   const records = (await client.execute({ sql: 'SELECT id, predicted_at FROM scolo_predictions WHERE id IN (?, ?) ORDER BY id', args: [alice.prediction.id, bob.prediction.id] })).rows
   assert.deepEqual(records.map(row => Number(row.predicted_at)), [oldAlice, oldBob])
 })
@@ -167,11 +167,11 @@ test('closest civil date wins irrespective of stake size, settlement is idempote
   const preview = await service.previewSettlement(input)
   assert.equal(preview.pot, 4)
   assert.equal(preview.winningDistanceMs, 0)
-  assert.equal(preview.entries.find(entry => entry.playerName === 'Alice')?.payout, 4)
+  assert.equal(preview.entries.find(entry => entry.playerName === 'Alice')?.payout, 9)
   assert.equal((await service.getPlayerGame('alice')).balance, 2)
   const [first, retry] = await Promise.all([service.settleRound(input), service.settleRound(input)])
   assert.deepEqual(first, retry)
-  assert.equal((await service.getPlayerGame('alice')).balance, 6)
+  assert.equal((await service.getPlayerGame('alice')).balance, 11)
   assert.equal((await service.getPlayerGame('bob')).balance, 2)
   assert.deepEqual(first.replayBonuses, [{ playerName: 'Bob', amount: 2 }])
   assert.equal(first.totalReplayBonus, 2)
@@ -189,7 +189,7 @@ test('closest civil date wins irrespective of stake size, settlement is idempote
   await client.execute({ sql: 'UPDATE scolo_settlements SET winning_distance_ms = ? WHERE round_id = ?', args: [17 * 60_000, roundId] })
   assert.equal((await service.getPublicGame()).recentResult!.winningDistanceMs, 17 * 60_000)
   assert.equal((await service.settleRound(input)).winningDistanceMs, 17 * 60_000)
-  assert.equal((await service.getPlayerGame('alice')).balance, 6)
+  assert.equal((await service.getPlayerGame('alice')).balance, 11)
 })
 
 test('tickets registered at or after a late-declared observation are refunded', async t => {
@@ -204,7 +204,9 @@ test('tickets registered at or after a late-declared observation are refunded', 
   assert.equal(result.pot, 2)
   assert.equal(result.totalRefunded, 4)
   assert.equal(result.entries.filter(entry => entry.outcome === 'refunded').length, 2)
-  for (const userId of ['early', 'boundary', 'late']) assert.equal((await service.getPlayerGame(userId)).balance, 3)
+  assert.equal(result.startingPotDistributed, 5)
+  assert.equal((await service.getPlayerGame('early')).balance, 8)
+  for (const userId of ['boundary', 'late']) assert.equal((await service.getPlayerGame(userId)).balance, 3)
 })
 
 test('equidistant civil days before and after the observation share the pot by stake', async t => {
@@ -216,9 +218,9 @@ test('equidistant civil days before and after the observation share the pot by s
   const result = await service.settleRound({ roundId, observedAt: new Date(START + 2 * DAY + 11 * HOUR), tool: 'digrain' })
   assert.equal(result.pot, 5)
   assert.equal(result.winningDistanceMs, DAY)
-  assert.deepEqual(result.entries.map(entry => [entry.playerName, entry.outcome, entry.payout]), [['Alice', 'won', 3], ['Bob', 'won', 2], ['Carol', 'lost', 0]])
-  assert.equal(result.entries.reduce((sum, entry) => sum + entry.payout, 0), 5)
-  assert.equal((await service.getPlayerGame('alice')).balance + (await service.getPlayerGame('bob')).balance + (await service.getPlayerGame('carol')).balance, 9 + result.totalReplayBonus)
+  assert.deepEqual(result.entries.map(entry => [entry.playerName, entry.outcome, entry.payout]), [['Alice', 'won', 6], ['Bob', 'won', 4], ['Carol', 'lost', 0]])
+  assert.equal(result.entries.reduce((sum, entry) => sum + entry.payout, 0), 10)
+  assert.equal((await service.getPlayerGame('alice')).balance + (await service.getPlayerGame('bob')).balance + (await service.getPlayerGame('carol')).balance, 9 + result.startingPotDistributed + result.totalReplayBonus)
 })
 
 test('all-refunded and empty rounds settle without inventing a winner', async t => {
@@ -231,12 +233,16 @@ test('all-refunded and empty rounds settle without inventing a winner', async t 
   assert.equal(result.totalRefunded, 3)
   assert.equal((await service.getPlayerGame('late')).balance, 3)
   assert.equal(result.totalReplayBonus, 0)
+  assert.equal(result.startingPotCarried, 5)
+  assert.equal((await service.getPublicGame()).round.startingPot, 10)
   assert.deepEqual(result.replayBonuses, [])
   time(START + 2 * HOUR)
   const empty = await service.settleRound({ roundId: result.nextRoundId!, observedAt: new Date(START + HOUR + 1), tool: 'capes' })
   assert.deepEqual(empty.entries, [])
   assert.equal(empty.pot, 0)
   assert.equal(empty.totalReplayBonus, 0)
+  assert.equal(empty.startingPotCarried, 10)
+  assert.equal((await service.getPublicGame()).round.startingPot, 15)
 })
 
 test('invalid settlement or rollback cannot modify balances and tickets', async t => {
@@ -297,13 +303,13 @@ test('only losing participants with zero balance after refunds get two replay po
   const results = await Promise.all(Array.from({ length: 8 }, () => service.settleRound(input)))
   for (const result of results) assert.deepEqual(result, results[0])
   assert.deepEqual(results[0], { ...preview, nextRoundId: results[0]!.nextRoundId, appearanceId: results[0]!.appearanceId })
-  const balances: Record<string, number> = { winner: 9, loser: 2, 'loser-with-refund': 2, 'has-one': 1, 'refund-only': 3, inactive: 3 }
+  const balances: Record<string, number> = { winner: 14, loser: 2, 'loser-with-refund': 2, 'has-one': 1, 'refund-only': 3, inactive: 3 }
   for (const [userId, balance] of Object.entries(balances)) assert.equal((await service.getPlayerGame(userId)).balance, balance)
   const ledger = (await client.execute("SELECT amount FROM scolo_wallet_entries WHERE kind = 'round_bonus'")).rows
   assert.deepEqual(ledger.map(entry => entry.amount), [2])
-  assert.equal(results[0]!.entries.filter(entry => entry.outcome === 'won').reduce((sum, entry) => sum + entry.payout, 0), preview.pot)
-  assert.equal((await client.execute('SELECT SUM(balance) AS total FROM scolo_wallets')).rows[0]!.total, 18 + preview.totalReplayBonus)
-  assert.equal((await client.execute('SELECT SUM(amount) AS total FROM scolo_wallet_entries')).rows[0]!.total, 18 + preview.totalReplayBonus)
+  assert.equal(results[0]!.entries.filter(entry => entry.outcome === 'won').reduce((sum, entry) => sum + entry.payout, 0), preview.pot + preview.startingPotDistributed)
+  assert.equal((await client.execute('SELECT SUM(balance) AS total FROM scolo_wallets')).rows[0]!.total, 18 + preview.startingPotDistributed + preview.totalReplayBonus)
+  assert.equal((await client.execute('SELECT SUM(amount) AS total FROM scolo_wallet_entries')).rows[0]!.total, 18 + preview.startingPotDistributed + preview.totalReplayBonus)
 })
 
 test('a losing player can earn one new replay bonus in each subsequent played round', async t => {
@@ -330,7 +336,7 @@ test('a losing participant with a large remaining balance receives no replay bon
   time(START + DAY)
   const result = await service.settleRound({ roundId, observedAt: new Date(START + HOUR), tool: 'sandale' })
   assert.equal(result.totalReplayBonus, 0)
-  assert.equal((await service.getPlayerGame('winner')).balance, 4)
+  assert.equal((await service.getPlayerGame('winner')).balance, 9)
   assert.equal((await service.getPlayerGame('loser')).balance, Number.MAX_SAFE_INTEGER - 1)
   assert.equal((await client.execute("SELECT COUNT(*) AS total FROM scolo_wallet_entries WHERE kind = 'round_bonus'")).rows[0]!.total, 0)
 })
@@ -371,7 +377,7 @@ test('wallet migration preserves populated data, indexes, triggers and reference
   const result = await service.settleRound({ roundId, observedAt: new Date(START + DAY), tool: 'sandale' })
   assert.equal(result.totalReplayBonus, 2)
   assert.equal((await service.getPlayerGame('bob')).balance, 2)
-  assert.equal((await client.execute('SELECT COUNT(*) AS total FROM migration_audit')).rows[0]!.total, 2)
+  assert.equal((await client.execute('SELECT COUNT(*) AS total FROM migration_audit')).rows[0]!.total, 3)
 })
 
 test('stored historical settlements are never retroactively credited a replay bonus', async t => {
@@ -536,4 +542,65 @@ test('tweet queue errors roll back the settlement while local mode never queues'
   const local = await createGameService(client, { walletMode: 'local', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
   await local.settleRound(input)
   assert.equal((await client.execute('SELECT COUNT(*) AS total FROM scolo_tweet_outbox')).rows[0]!.total, 0)
+})
+
+test('an opening bet wins the starting pot at exactly three civil days', async t => {
+  const { service, client, roundId, time } = await fixture(t)
+  const predictedAt = new Date('2030-01-04T04:00:00Z')
+  await service.placePrediction({ userId: 'alice', roundId, predictedAt, stake: 2, idempotencyKey: 'first' })
+  const { round } = await service.getPublicGame()
+  assert.equal(round.startingPot, 5)
+  assert.equal(round.groups[0]!.odds, 1)
+  assert.equal(round.groups[0]!.oddsWithStartingPot, 3.5)
+  time(START + DAY)
+  const input = { roundId, observedAt: new Date('2030-01-02T03:59:59Z'), tool: 'sandale' }
+  const [result, retry] = await Promise.all([service.settleRound(input), service.settleRound(input)])
+  assert.deepEqual(result, retry)
+  assert.equal(result.winningDistanceMs, 3 * DAY)
+  assert.equal(result.entries[0]!.payout, 7)
+  assert.equal(result.startingPotDistributed, 5)
+  assert.equal(result.startingPotCarried, 0)
+  assert.equal((await service.getPlayerGame('alice')).balance, 8)
+  const credits = await client.execute("SELECT amount, reference, player_id FROM scolo_wallet_entries WHERE kind = 'starting_pot'")
+  assert.deepEqual(credits.rows.map(row => [row.amount, row.reference]), [[5, `starting-pot:${roundId}:${credits.rows[0]?.player_id}`]])
+  assert.equal((await service.getPublicGame()).round.startingPot, 5)
+})
+
+test('a solo winner four civil days away only gets the stake back', async t => {
+  const { service, client, roundId, time } = await fixture(t)
+  await service.placePrediction({ userId: 'alice', roundId, predictedAt: new Date(START + 4 * DAY), stake: 3, idempotencyKey: 'far' })
+  time(START + HOUR)
+  const result = await service.settleRound({ roundId, observedAt: new Date(START + 1), tool: 'sandale' })
+  assert.equal(result.winningDistanceMs, 4 * DAY)
+  assert.equal(result.entries[0]!.payout, 3)
+  assert.equal(result.startingPotDistributed, 0)
+  assert.equal(result.startingPotCarried, 5)
+  assert.equal((await service.getPlayerGame('alice')).balance, 3)
+  assert.equal((await service.getPublicGame()).round.startingPot, 10)
+  assert.equal((await client.execute("SELECT COUNT(*) AS total FROM scolo_wallet_entries WHERE kind = 'starting_pot'")).rows[0]!.total, 0)
+})
+
+test('the starting pot migration funds the open round once and preserves bets and historical payouts', async t => {
+  const { service, client, roundId, time } = await fixture(t)
+  await client.execute("UPDATE scolo_rounds SET starting_pot = 0")
+  await service.placePrediction({ userId: 'alice', roundId, predictedAt: new Date(START), stake: 1, idempotencyKey: 'old' })
+  time(START + HOUR)
+  const oldResult = await service.settleRound({ roundId, observedAt: new Date(START + 1), tool: 'sandale' })
+  await service.placePrediction({ userId: 'alice', roundId: oldResult.nextRoundId!, predictedAt: new Date(START), stake: 2, idempotencyKey: 'open' })
+  await client.batch([
+    'ALTER TABLE scolo_rounds DROP COLUMN starting_pot',
+    'ALTER TABLE scolo_settlements DROP COLUMN starting_pot_distributed',
+  ], 'write')
+  const predictions = (await client.execute('SELECT * FROM scolo_predictions ORDER BY id')).rows
+  const ledger = (await client.execute('SELECT * FROM scolo_wallet_entries ORDER BY id')).rows
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await migrateLocalDatabase(client)
+    const game = await service.getPublicGame()
+    assert.equal(game.round.id, oldResult.nextRoundId)
+    assert.equal(game.round.startingPot, 5)
+    assert.equal(game.round.pot, 2)
+    assert.deepEqual(game.recentResult, oldResult)
+    assert.deepEqual((await client.execute('SELECT * FROM scolo_predictions ORDER BY id')).rows, predictions)
+    assert.deepEqual((await client.execute('SELECT * FROM scolo_wallet_entries ORDER BY id')).rows, ledger)
+  }
 })
