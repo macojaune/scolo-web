@@ -213,7 +213,7 @@ test('settlement through SQLite and real HTTP reaches sent once, with a link and
   const settlement = await service.settleRound(input)
   const before = await service.getPlayerGame('synthetic-player')
   const content = String((await client.execute('SELECT content FROM scolo_tweet_outbox')).rows[0]!.content)
-  assert.match(content, /\n\n@pirate_maggma remporte 1 zikak\.\n\nNouvelle manche ouverte\.\nViens parier/)
+  assert.match(content, /\n\n@pirate_maggma remporte 6 zikak\.\n\nNouvelle manche ouverte\.\nViens parier/)
   let creations = 0, reads = 0
   const server: Server = createServer((request, result) => {
     void (async () => {

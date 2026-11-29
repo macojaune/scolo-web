@@ -48,6 +48,40 @@ explicitement le membre Zikak et le joueur Scolo, puis importer le solde validé
 avec une référence unique par joueur et un contrôle de conservation. Ni les
 fixtures ni un second bonus de bienvenue ne doivent entrer dans cette reprise.
 
+## Migration de la cagnotte de départ
+
+La migration ajoute les montants de cagnotte aux manches et ajoute le type
+`starting_pot` au ledger. Elle dote uniquement la manche ouverte lors du
+premier passage, sans créditer de portefeuille ni réécrire les paris. Les
+manches réglées avant la migration gardent leur résultat.
+
+En DEV, vérifier le volume SQLite monté dans `/data` et prendre une sauvegarde
+cohérente avant la livraison. Le runtime applique la migration au démarrage
+du service de jeu. Comparer les paris, soldes, écritures et règlements avec
+la sauvegarde, puis vérifier la dotation de la manche ouverte.
+
+En PROD, après autorisation, prévoir une fenêtre sans écritures du jeu,
+identifier la base Turso de l’application `main` et prendre un point de
+restauration vérifié. Répéter la préparation sur une copie. Utiliser ensuite
+`node --import tsx scripts/prepare-game-db.ts` avec les variables de la seule
+cible pour lire le plan, puis relancer avec `--apply`. Vérifier la conservation
+des données et la nouvelle dotation avant de servir le nouveau commit. Si
+la livraison échoue, garder les écritures suspendues le temps de revenir au
+commit et au point de restauration validés.
+
+Pour doter manuellement une manche ouverte encore à zéro, un opérateur ayant
+accès à la base peut exécuter la requête ci-dessous après sauvegarde. Lier
+`:round_id` à l’identifiant de la manche vérifiée et `:amount` à la dotation
+`STARTING_POT.amount`. Une erreur de cible ou une seconde exécution ne renvoie
+aucune ligne.
+
+```sql
+UPDATE scolo_rounds
+SET starting_pot = :amount
+WHERE id = :round_id AND status = 'open' AND starting_pot = 0
+RETURNING id, starting_pot;
+```
+
 ## Publications X
 
 `SCOLO_TWEETS_ENABLED=false` par défaut ; l'activation exige les quatre secrets
