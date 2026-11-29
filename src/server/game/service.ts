@@ -5,6 +5,7 @@ import { GAME_SCHEMA_VERSION, migrateLocalDatabase } from '../db/local-migration
 import { enqueueAppearanceTweet } from '../social/tweet-outbox'
 import { enqueueParticipationTweet } from '../social/participation-tweets'
 import { enqueuePointJobs } from '../zikak/jobs'
+import { STARTING_POT } from '../../game/starting-pot'
 import { calculateReplayBonuses, calculateSettlement, gameDayStart, safeTotal, type SettlementTicket } from './settlement'
 import { ensurePlayerInTransaction } from './player'
 import {
@@ -88,8 +89,8 @@ export class GameService {
       const open = await query(transaction, "SELECT id FROM scolo_rounds WHERE status = 'open'")
       if (!open.length) {
         await transaction.execute({
-          sql: "INSERT INTO scolo_rounds (id, opened_at, status) VALUES (?, ?, 'open')",
-          args: [this.newId(), this.clock().getTime()],
+          sql: "INSERT INTO scolo_rounds (id, opened_at, status, starting_pot) VALUES (?, ?, 'open', ?)",
+          args: [this.newId(), this.clock().getTime(), STARTING_POT.amount],
         })
       }
     })
@@ -116,6 +117,13 @@ export class GameService {
     })
   }
 
+  private async credit(transaction: Transaction, playerId: string, amount: number, kind: string, reference: string, now: number) {
+    const wallet = (await query(transaction, 'SELECT balance FROM scolo_wallets WHERE player_id = ?', [playerId]))[0]!
+    safeTotal([Number(wallet.balance), amount])
+    await transaction.execute({ sql: 'UPDATE scolo_wallets SET balance = balance + ? WHERE player_id = ?', args: [amount, playerId] })
+    await this.ledger(transaction, playerId, amount, kind, reference, now)
+  }
+
   async ensurePlayer(input: PlayerInput) {
     return this.write(async transaction => {
       textInput(input.userId, 'Identité')
@@ -132,6 +140,7 @@ export class GameService {
       if (!round) throw new GameError('ROUND_CLOSED', 'Aucune manche ouverte.')
       const tickets = await query(transaction, "SELECT * FROM scolo_predictions WHERE round_id = ? AND status = 'active' ORDER BY predicted_at, created_at, id", [String(round.id)])
       const pot = safeTotal(tickets.map(ticket => Number(ticket.stake)))
+      const startingPot = Number(round.starting_pot)
       const grouped = new Map<number, { totalStake: number; predictionCount: number; participants: Set<string> }>()
       for (const ticket of tickets) {
         // Older local fixtures retain their recorded timestamps; only the
@@ -149,13 +158,14 @@ export class GameService {
       return {
         environment: this.environment, walletMode: this.walletMode, isSimulated: this.environment !== 'prod',
         round: {
-          id: String(round.id), openedAt: iso(round.opened_at), pot,
+          id: String(round.id), openedAt: iso(round.opened_at), pot, startingPot,
           predictionCount: tickets.length,
           participantCount: new Set(tickets.map(ticket => String(ticket.player_id))).size,
           groups: [...grouped].map(([instant, group]) => ({
             predictedAt: iso(instant), totalStake: group.totalStake,
             predictionCount: group.predictionCount, participantCount: group.participants.size,
             odds: pot / group.totalStake,
+            oddsWithStartingPot: (pot + startingPot) / group.totalStake,
           })),
         },
         lastAppearance: history[0] ?? null, history,
@@ -264,57 +274,67 @@ export class GameService {
     return this.validateObservation(input.observedAt, input.tool)
   }
 
-  private async previewIn(transaction: Transaction, input: SettlementInput): Promise<SettlementResult> {
+  private async previewIn(transaction: Transaction, input: SettlementInput): Promise<{ result: SettlementResult; startingPotPayouts: Map<string, number> }> {
     const observedAt = this.validateSettlement(input)
     const existing = (await query(transaction, 'SELECT * FROM scolo_settlements WHERE round_id = ?', [input.roundId]))[0]
     if (existing) {
       if (Number(existing.observed_at) !== observedAt || existing.tool !== input.tool) {
         throw new GameError('IDEMPOTENCY_CONFLICT', 'Cette manche a déjà été réglée avec une autre apparition.')
       }
-      return this.storedSettlement(transaction, existing)
+      return { result: await this.storedSettlement(transaction, existing), startingPotPayouts: new Map() }
     }
     const round = (await query(transaction, 'SELECT * FROM scolo_rounds WHERE id = ?', [input.roundId]))[0]
     if (!round || round.status !== 'open') throw new GameError('ROUND_CLOSED', 'Cette manche est déjà terminée.')
     if (observedAt <= Number(round.opened_at)) throw new GameError('INVALID_INPUT', 'L’apparition doit être postérieure à l’ouverture de cette manche.')
-    return { roundId: input.roundId, observedAt: iso(observedAt), tool: input.tool, ...calculateSettlement(await this.tickets(transaction, input.roundId), observedAt, await this.balances(transaction, input.roundId)) }
+    const { startingPotPayouts, ...calculation } = calculateSettlement(
+      await this.tickets(transaction, input.roundId), observedAt,
+      await this.balances(transaction, input.roundId), Number(round.starting_pot),
+    )
+    return { result: { roundId: input.roundId, observedAt: iso(observedAt), tool: input.tool, ...calculation }, startingPotPayouts }
   }
 
   async previewSettlement(input: SettlementInput): Promise<SettlementResult> {
-    return this.read(transaction => this.previewIn(transaction, input))
+    return this.read(async transaction => (await this.previewIn(transaction, input)).result)
   }
 
   async settleRound(input: SettlementInput): Promise<SettlementResult> {
     return this.write(async transaction => {
-      const result = await this.previewIn(transaction, input)
+      const { result, startingPotPayouts } = await this.previewIn(transaction, input)
       if (result.nextRoundId) return result
       const now = this.clock().getTime()
       const tickets = await this.tickets(transaction, input.roundId)
       const byId = new Map(tickets.map(ticket => [ticket.id, ticket]))
       const replayBonuses = calculateReplayBonuses(tickets, result.entries, await this.balances(transaction, input.roundId))
+      const startingPotByPlayer = new Map<string, number>()
       for (const entry of result.entries) {
         const ticket = byId.get(entry.predictionId)!
         await transaction.execute({ sql: 'UPDATE scolo_predictions SET status = ?, payout = ? WHERE id = ? AND status = ?', args: [entry.outcome, entry.payout, ticket.id, 'active'] })
-        if (entry.payout > 0) {
-          const wallet = (await query(transaction, 'SELECT balance FROM scolo_wallets WHERE player_id = ?', [ticket.playerId]))[0]!
-          safeTotal([Number(wallet.balance), entry.payout])
-          await transaction.execute({ sql: 'UPDATE scolo_wallets SET balance = balance + ? WHERE player_id = ?', args: [entry.payout, ticket.playerId] })
-          await this.ledger(transaction, ticket.playerId, entry.payout, entry.outcome === 'refunded' ? 'refund' : 'payout', `settlement:${input.roundId}:${ticket.id}`, now)
+        const startingPotPayout = startingPotPayouts.get(ticket.id) ?? 0
+        const stakePayout = entry.payout - startingPotPayout
+        if (stakePayout > 0) {
+          await this.credit(transaction, ticket.playerId, stakePayout, entry.outcome === 'refunded' ? 'refund' : 'payout', `settlement:${input.roundId}:${ticket.id}`, now)
+        }
+        if (startingPotPayout > 0) {
+          startingPotByPlayer.set(ticket.playerId, safeTotal([startingPotByPlayer.get(ticket.playerId) ?? 0, startingPotPayout]))
         }
       }
+      for (const [playerId, amount] of startingPotByPlayer) {
+        await this.credit(transaction, playerId, amount, 'starting_pot', `starting-pot:${input.roundId}:${playerId}`, now)
+      }
       for (const bonus of replayBonuses) {
-        const wallet = (await query(transaction, 'SELECT balance FROM scolo_wallets WHERE player_id = ?', [bonus.playerId]))[0]!
-        safeTotal([Number(wallet.balance), bonus.amount])
-        await transaction.execute({ sql: 'UPDATE scolo_wallets SET balance = balance + ? WHERE player_id = ?', args: [bonus.amount, bonus.playerId] })
-        await this.ledger(transaction, bonus.playerId, bonus.amount, 'round_bonus', `round-bonus:${input.roundId}:${bonus.playerId}`, now)
+        await this.credit(transaction, bonus.playerId, bonus.amount, 'round_bonus', `round-bonus:${input.roundId}:${bonus.playerId}`, now)
       }
       await transaction.execute({ sql: "UPDATE scolo_rounds SET status = 'settled', closed_at = ? WHERE id = ? AND status = 'open'", args: [now, input.roundId] })
       const nextRoundId = this.newId()
-      await transaction.execute({ sql: "INSERT INTO scolo_rounds (id, opened_at, status) VALUES (?, ?, 'open')", args: [nextRoundId, now] })
+      await transaction.execute({
+        sql: "INSERT INTO scolo_rounds (id, opened_at, status, starting_pot) VALUES (?, ?, 'open', ?)",
+        args: [nextRoundId, now, safeTotal([STARTING_POT.amount, result.startingPotCarried])],
+      })
       const previousAppearance = (await query(transaction, 'SELECT MAX(created_at) AS occurred_at FROM "scolo-data" WHERE created_at <= ?', [Math.floor(input.observedAt.getTime() / 1000)]))[0]!
       const appearance = (await query(transaction, 'INSERT INTO "scolo-data" (created_at, tool) VALUES (?, ?) RETURNING id', [Math.floor(input.observedAt.getTime() / 1000), input.tool]))[0]!
       await transaction.execute({
-        sql: 'INSERT INTO scolo_settlements (round_id, observed_at, tool, declared_at, pot, total_refunded, winning_distance_ms, next_round_id, appearance_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        args: [input.roundId, input.observedAt.getTime(), input.tool, now, result.pot, result.totalRefunded, result.winningDistanceMs, nextRoundId, Number(appearance.id)],
+        sql: 'INSERT INTO scolo_settlements (round_id, observed_at, tool, declared_at, pot, total_refunded, winning_distance_ms, next_round_id, appearance_id, starting_pot_distributed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        args: [input.roundId, input.observedAt.getTime(), input.tool, now, result.pot, result.totalRefunded, result.winningDistanceMs, nextRoundId, Number(appearance.id), result.startingPotDistributed],
       })
       const winners = new Map<string, { name: string; amount: number }>()
       for (const entry of result.entries.filter(entry => entry.outcome === 'won')) {
@@ -342,7 +362,9 @@ export class GameService {
     // Read the actual credits, not today's rule: historical rounds stay unchanged.
     const replayBonuses = (await query(transaction, "SELECT p.display_name, e.amount FROM scolo_wallet_entries e JOIN scolo_players p ON p.id = e.player_id WHERE e.kind = 'round_bonus' AND e.reference = 'round-bonus:' || ? || ':' || p.id ORDER BY p.id", [String(row.round_id)]))
       .map(bonus => ({ playerName: String(bonus.display_name), amount: Number(bonus.amount) }))
-    return { roundId: String(row.round_id), appearanceId: Number(row.appearance_id), observedAt: iso(row.observed_at), tool: String(row.tool), pot: Number(row.pot), totalRefunded: Number(row.total_refunded), winningDistanceMs: row.winning_distance_ms === null ? null : Number(row.winning_distance_ms), nextRoundId: String(row.next_round_id), entries, replayBonuses, totalReplayBonus: safeTotal(replayBonuses.map(bonus => bonus.amount)) }
+    const round = (await query(transaction, 'SELECT starting_pot FROM scolo_rounds WHERE id = ?', [String(row.round_id)]))[0]!
+    const startingPotDistributed = Number(row.starting_pot_distributed)
+    return { roundId: String(row.round_id), appearanceId: Number(row.appearance_id), observedAt: iso(row.observed_at), tool: String(row.tool), pot: Number(row.pot), startingPotDistributed, startingPotCarried: Number(round.starting_pot) - startingPotDistributed, totalRefunded: Number(row.total_refunded), winningDistanceMs: row.winning_distance_ms === null ? null : Number(row.winning_distance_ms), nextRoundId: String(row.next_round_id), entries, replayBonuses, totalReplayBonus: safeTotal(replayBonuses.map(bonus => bonus.amount)) }
   }
 }
 

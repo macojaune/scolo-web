@@ -713,9 +713,15 @@ function SettlementDetails({ result }: { result: Settlement }) {
     <>
       <dl className="admin-totals">
         <div>
-          <dt>Cagnotte à répartir</dt>
+          <dt>Cagnotte des mises</dt>
           <dd>{formatPoints(result.pot)} Zikak</dd>
         </div>
+        {(result.startingPotDistributed > 0 || result.startingPotCarried > 0) && (
+          <div>
+            <dt>Cagnotte de départ {result.startingPotDistributed > 0 ? 'à verser' : 'à reporter'}</dt>
+            <dd>{formatPoints(result.startingPotDistributed || result.startingPotCarried)} Zikak</dd>
+          </div>
+        )}
         <div>
           <dt>Mises à rembourser</dt>
           <dd>{formatPoints(result.totalRefunded)} Zikak</dd>
