@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
+import { ArrowRight } from 'lucide-react'
 import type { Prediction } from '~/server/game/types'
 import {
   formatDate,
@@ -26,6 +27,7 @@ const dateParts = new Intl.DateTimeFormat('fr-FR', {
   month: 'long',
   year: 'numeric',
 })
+const MAX_TILES = 5
 
 export default function PersonalTickets({
   predictions,
@@ -34,12 +36,46 @@ export default function PersonalTickets({
   onSelectDate,
 }: Props) {
   const titleId = useId()
+  const historyTitleId = useId()
+  const track = useRef<HTMLUListElement>(null)
+  const history = useRef<HTMLDialogElement>(null)
   const sortedPredictions = [...predictions].sort(
     (a, b) =>
       Date.parse(a.predictedAt) - Date.parse(b.predictedAt) ||
       Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
       a.id.localeCompare(b.id)
   )
+  const isActive = (ticket: Prediction) =>
+    ticket.status === 'active' && ticket.roundId === roundId
+  const visibleIds = sortedPredictions.length > MAX_TILES
+    ? new Set([
+        ...sortedPredictions.filter((ticket) => !isActive(ticket)),
+        ...sortedPredictions.filter(isActive),
+      ].slice(-(MAX_TILES - 1)).map((ticket) => ticket.id))
+    : null
+  const visibleTickets = visibleIds
+    ? sortedPredictions.filter((ticket) => visibleIds.has(ticket.id))
+    : sortedPredictions
+  const otherTickets = visibleIds
+    ? sortedPredictions.filter((ticket) => !visibleIds.has(ticket.id))
+    : []
+  const otherActiveCount = otherTickets.filter(isActive).length
+  const historyLabel = otherActiveCount ? 'Autres paris' : 'Anciens paris'
+  const tileCount = visibleTickets.length + (otherTickets.length > 0 ? 1 : 0)
+
+  useEffect(() => {
+    const row = track.current
+    if (!row) return
+    const showRecentTickets = () => { row.scrollLeft = row.scrollWidth }
+    showRecentTickets()
+    const observer = new ResizeObserver(showRecentTickets)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [tileCount])
+
+  function selectTicket(ticket: Prediction) {
+    onSelectDate(localInput(new Date(ticket.predictedAt)).slice(0, 10))
+  }
 
   return (
     <section
@@ -56,14 +92,32 @@ export default function PersonalTickets({
           Tu n&apos;as pas encore parié. Choisis une date dans le calendrier.
         </p>
       ) : (
-        <ul className="lottery-grid">
-          {sortedPredictions.map((ticket) => {
+        <ul ref={track} className="lottery-grid">
+          {otherTickets.length > 0 && (
+            <li>
+              <button
+                type="button"
+                className="lottery-ticket lottery-summary"
+                aria-haspopup="dialog"
+                onClick={() => history.current?.showModal()}
+              >
+                <strong className="lottery-day">+{formatPoints(otherTickets.length)}</strong>
+                <span className="lottery-month">{historyLabel.toLowerCase()}</span>
+                {otherActiveCount > 0 && (
+                  <span className="lottery-status">{formatPoints(otherActiveCount)} en jeu</span>
+                )}
+                <span className="lottery-history-action">
+                  Voir l’historique <ArrowRight size={13} aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          )}
+          {visibleTickets.map((ticket) => {
             const parts = dateParts.formatToParts(new Date(ticket.predictedAt))
             const day = parts.find((part) => part.type === 'day')!.value
             const month = parts.find((part) => part.type === 'month')!.value
             const year = parts.find((part) => part.type === 'year')!.value
-            const active =
-              ticket.status === 'active' && ticket.roundId === roundId
+            const active = isActive(ticket)
             const dateLabel = formatDate(ticket.predictedAt, {
               year: 'numeric',
             })
@@ -101,11 +155,7 @@ export default function PersonalTickets({
                     type="button"
                     className={classes}
                     aria-label={`${description}. Voir cette date dans le calendrier.`}
-                    onClick={() =>
-                      onSelectDate(
-                        localInput(new Date(ticket.predictedAt)).slice(0, 10)
-                      )
-                    }
+                    onClick={() => selectTicket(ticket)}
                   >
                     {content}
                   </button>
@@ -118,6 +168,46 @@ export default function PersonalTickets({
             )
           })}
         </ul>
+      )}
+      {otherTickets.length > 0 && (
+        <dialog ref={history} className="lottery-history" aria-labelledby={historyTitleId}>
+          <div className="lottery-history-heading">
+            <h4 id={historyTitleId}>{historyLabel}</h4>
+            <form method="dialog">
+              <button type="submit" className="lottery-history-close">Fermer</button>
+            </form>
+          </div>
+          <ul className="lottery-history-list">
+            {otherTickets.map((ticket) => {
+              const date = formatDate(ticket.predictedAt, { year: 'numeric' })
+              const time = <time dateTime={ticket.predictedAt}>{date}</time>
+              return (
+                <li key={ticket.id}>
+                  {isActive(ticket) ? (
+                    <button
+                      type="button"
+                      className="lottery-history-date"
+                      aria-label={`${date}. Voir cette date dans le calendrier.`}
+                      onClick={() => {
+                        history.current?.close()
+                        selectTicket(ticket)
+                      }}
+                    >
+                      {time}
+                    </button>
+                  ) : time}
+                  <span>{formatPoints(ticket.stake)} Zikak misés</span>
+                  <span>
+                    <strong>{statuses[ticket.status]}</strong>
+                    {ticket.status !== 'active' && (
+                      <small>{formatPoints(ticket.payout)} Zikak reçus</small>
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </dialog>
       )}
       <style jsx>{`
         .lottery-heading {
@@ -139,12 +229,15 @@ export default function PersonalTickets({
         }
         .lottery-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(132px, 152px));
+          grid-auto-flow: column;
+          grid-auto-columns: clamp(132px, 18%, 152px);
           align-items: stretch;
           gap: 12px;
           list-style: none;
           margin: 0;
-          padding: 0;
+          padding: 0 0 6px;
+          overflow-x: auto;
+          scrollbar-color: #38342a transparent;
         }
         .lottery-grid > li {
           min-width: 0;
@@ -174,7 +267,7 @@ export default function PersonalTickets({
         }
         button.lottery-ticket:focus-visible {
           outline: 3px solid #f59e0b;
-          outline-offset: 4px;
+          outline-offset: -4px;
         }
         .lottery-date {
           display: grid;
@@ -238,9 +331,89 @@ export default function PersonalTickets({
         .lottery-refunded .lottery-status {
           color: #f59e0b;
         }
+        button.lottery-summary {
+          color: #bcbcbc;
+          background: #141414;
+          border: 1px dashed #38342a;
+        }
+        button.lottery-summary:hover {
+          background: color-mix(in srgb, #facc15 8%, #141414);
+          border-color: #facc15;
+        }
+        .lottery-summary .lottery-day,
+        .lottery-history-action {
+          color: #facc15;
+        }
+        .lottery-history-action {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 4px;
+          margin-top: auto;
+          padding-top: 12px;
+          font-size: 0.67rem;
+          font-weight: 650;
+        }
+        .lottery-history {
+          width: min(460px, calc(100% - 24px));
+          max-height: min(560px, calc(100% - 24px));
+          padding: 16px;
+          border: 1px solid #38342a;
+          border-radius: 12px;
+          background: #141414;
+          color: #fff;
+        }
+        .lottery-history::backdrop {
+          background: rgb(0 0 0 / 75%);
+        }
+        .lottery-history-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 8px;
+        }
+        .lottery-history-heading h4 {
+          margin: 0;
+        }
+        .lottery-history-close {
+          min-height: 36px;
+          padding: 0 10px;
+          border: 1px solid #38342a;
+          border-radius: 6px;
+          font: inherit;
+        }
+        .lottery-history-list {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+        .lottery-history-list > li {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.85fr);
+          align-items: center;
+          gap: 8px;
+          padding: 8px 0;
+          border-top: 1px solid #38342a;
+          color: #bcbcbc;
+          font-size: 0.88rem;
+        }
+        .lottery-history-list :is(time, strong) {
+          color: #fff;
+        }
+        .lottery-history-list small {
+          display: block;
+        }
+        .lottery-history-date {
+          min-height: 40px;
+          justify-self: start;
+          text-align: left;
+          text-decoration: underline;
+          text-underline-offset: 2px;
+          font: inherit;
+        }
         @media (max-width: 560px) {
           .lottery-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
           }
           .lottery-ticket {
