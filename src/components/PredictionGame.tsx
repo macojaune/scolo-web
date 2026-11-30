@@ -647,7 +647,10 @@ export default function PredictionGame({
                 )}
                 {bet.error && (
                   <p className="bet-message" role="alert">
-                    {bet.error.message} Ton choix est conservé.
+                    {bet.error.data
+                      ? bet.error.message
+                      : 'Le serveur n’a pas confirmé le pari. Tu peux réessayer.'}{' '}
+                    Ton choix est conservé.
                   </p>
                 )}
                 {receipt && (
