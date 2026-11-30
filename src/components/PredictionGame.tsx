@@ -2,7 +2,7 @@ import { SignInButton } from '@clerk/nextjs'
 import { useEffect, useRef, useState } from 'react'
 import ZikakLabel from '~/components/ZikakLabel'
 import PersonalTickets from '~/components/PersonalTickets'
-import { STARTING_POT } from '~/game/starting-pot'
+import { distributedPot, STARTING_POT } from '~/game/starting-pot'
 import type { PublicGame } from '~/server/game/types'
 import { api, type RouterOutputs } from '~/utils/api'
 import {
@@ -692,7 +692,7 @@ export default function PredictionGame({
           <dl>
             <div className="last-result-payout">
               <dt>Zikak distribués</dt>
-              <dd>{formatPoints(result.pot + result.startingPotDistributed)} <span>Zikak</span></dd>
+              <dd>{formatPoints(distributedPot(result))} <span>Zikak</span></dd>
             </div>
             {(result.startingPotDistributed > 0 || result.startingPotCarried > 0) && (
               <div>
