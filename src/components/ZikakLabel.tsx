@@ -1,13 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-const explanation =
-  'Les Zikak sont tes points de jeu. Tu en reçois 3 pour commencer. Aucun argent réel.'
-
 export default function ZikakLabel({
   showIcon = true,
+  explanation = 'Les Zikak sont tes points de jeu. Tu en reçois 3 pour commencer. Aucun argent réel.',
+  label = "Zikak, c'est quoi ?",
 }: {
   showIcon?: boolean
+  explanation?: string
+  label?: string
 }) {
   const tooltipId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -123,7 +124,7 @@ export default function ZikakLabel({
         ref={trigger}
         className="zikak-label"
         type="button"
-        aria-label="Zikak, c'est quoi ?"
+        aria-label={label}
         aria-describedby={open ? tooltipId : undefined}
         aria-expanded={open}
         onPointerEnter={(event) => {

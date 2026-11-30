@@ -318,7 +318,15 @@ export default function PredictionGame({
           </div>
           <div className="game-pot">
             <span>Cagnotte de départ</span>
-            <strong>{formatPoints(startingPot)} <small><ZikakLabel /></small></strong>
+            <strong>
+              {formatPoints(startingPot)}{' '}
+              <small>
+                <ZikakLabel
+                  label="Comment gagner les Zikak de la cagnotte de départ ?"
+                  explanation={`Le jeu ajoute ${STARTING_POT.amount} Zikak à chaque manche. Si ton pari est le plus proche et tombe à ${STARTING_POT.maxDistanceDays} jours près, tu gagnes cette cagnotte. À égalité, vous la partagez selon vos mises. Si personne ne la gagne, elle s’ajoute à celle de la manche suivante.`}
+                />
+              </small>
+            </strong>
           </div>
         </div>
       </header>
