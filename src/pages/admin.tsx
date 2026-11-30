@@ -3,6 +3,7 @@ import Head from 'next/head'
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import AppearanceDateTimePicker from '~/components/AppearanceDateTimePicker'
+import { distributedPot } from '~/game/starting-pot'
 
 import { api, type RouterInputs, type RouterOutputs } from '~/utils/api'
 import {
@@ -346,7 +347,7 @@ function AdminSession({ userId }: { userId: string }) {
             .
           </p>
           <p>
-            <strong>{formatPoints(receipt.pot)} Zikak distribués</strong>
+            <strong>{formatPoints(distributedPot(receipt))} Zikak distribués</strong>
             {' · '}
             {formatPoints(receipt.totalRefunded)} Zikak remboursés.
           </p>

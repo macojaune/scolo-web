@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createClient } from '@libsql/client'
+import { distributedPot } from '../src/game/starting-pot'
 import { migrateLocalDatabase } from '../src/server/db/local-migrations'
 import { createGameService } from '../src/server/game/service'
 import { calculateSettlement } from '../src/server/game/settlement'
@@ -558,6 +559,7 @@ test('an opening bet wins the starting pot at exactly three civil days', async t
   assert.deepEqual(result, retry)
   assert.equal(result.winningDistanceMs, 3 * DAY)
   assert.equal(result.entries[0]!.payout, 7)
+  assert.equal(distributedPot(result), 7)
   assert.equal(result.startingPotDistributed, 5)
   assert.equal(result.startingPotCarried, 0)
   assert.equal((await service.getPlayerGame('alice')).balance, 8)
@@ -573,6 +575,7 @@ test('a solo winner four civil days away only gets the stake back', async t => {
   const result = await service.settleRound({ roundId, observedAt: new Date(START + 1), tool: 'sandale' })
   assert.equal(result.winningDistanceMs, 4 * DAY)
   assert.equal(result.entries[0]!.payout, 3)
+  assert.equal(distributedPot(result), 3)
   assert.equal(result.startingPotDistributed, 0)
   assert.equal(result.startingPotCarried, 5)
   assert.equal((await service.getPlayerGame('alice')).balance, 3)
