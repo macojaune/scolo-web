@@ -233,6 +233,31 @@ test('settlement counts distinct winners and excludes refunds and replay bonuses
   assert.match(text, /Manche terminée après 12 j/)
 })
 
+test('encounter tweets announce the starting pot only in the round that pays it out', async t => {
+  const { client, service, roundId, time } = await fixture(t)
+  const player = { userId: 'synthetic-rollover', displayName: 'RecetteScolo', stake: 1 }
+  await service.placePrediction({ ...player, roundId, predictedAt: new Date(START + 4 * DAY), idempotencyKey: 'rollover-first' })
+  time(START + 60_000)
+  const first = await service.settleRound({ roundId, observedAt: new Date(START + 30_000), tool: 'sandale' })
+  assert.equal(first.startingPotCarried, 5)
+  assert.equal((await service.getPlayerGame(player.userId)).balance, 3)
+
+  const next = (await service.getPublicGame()).round
+  assert.equal(next.startingPot, 10)
+  await service.placePrediction({ ...player, roundId: next.id, predictedAt: new Date(START + DAY), idempotencyKey: 'rollover-second' })
+  time(START + DAY)
+  const observation = { roundId: next.id, observedAt: new Date(START + DAY), tool: 'coutelas' }
+  const second = await service.settleRound(observation)
+  await service.settleRound(observation)
+  assert.equal(second.startingPotDistributed, 10)
+  assert.equal((await service.getPlayerGame(player.userId)).balance, 13)
+
+  const messages = (await client.execute('SELECT appearance_id, content FROM scolo_tweet_outbox ORDER BY appearance_id')).rows
+  assert.deepEqual(messages.map(row => Number(row.appearance_id)), [first.appearanceId, second.appearanceId])
+  assert.match(String(messages[0]!.content), /@RecetteScolo remporte 1 zikak\./)
+  assert.match(String(messages[1]!.content), /@RecetteScolo remporte 11 zikak\./)
+})
+
 test('an uncertain or still queued publication blocks later milestones until reconciled, then waits 24h from sent', async t => {
   const { bet, rows, client } = await fixture(t)
   for (let i = 0; i < 10; i++) await bet(i)

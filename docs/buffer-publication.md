@@ -159,11 +159,10 @@ est mesuré entre cette observation et la précédente, pas depuis la création 
 la manche ou la date de déclaration.
 
 Pour une apparition, les gains sont agrégés par joueur distinct à partir des
-versements du règlement. Les remboursements et les bonus de reprise sont exclus
-du prix annoncé. Jusqu’à deux pseudos peuvent apparaître sous forme de texte
-simple, sans mention automatique ni lien fourni par un joueur. Si les noms sont
-trop longs, identiques ou trop nombreux, le nombre de gagnants et le total sont
-conservés. Les manches vides ou remboursées n’inventent pas de gagnant.
+versements du règlement. La cagnotte de départ entre dans le gain annoncé
+uniquement lors de la manche qui la distribue, y compris la part reportée des
+manches précédentes. Les remboursements et les bonus de reprise sont exclus
+du prix annoncé. Les manches vides ou remboursées n’inventent pas de gagnant.
 
 Tous les textes sont vérifiés avec `twitter-text`, la bibliothèque recommandée
 par X. Le comptage est pondéré, normalisé en NFC, et chaque URL compte pour 23.
