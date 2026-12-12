@@ -1,3 +1,4 @@
+import { queueResults } from '../mail/outbox'
 import { databaseWrite } from '../db/write'
 import { randomUUID } from 'node:crypto'
 import type { Client, InArgs, Row, Transaction } from '@libsql/client'
@@ -24,7 +25,7 @@ import {
   type SettlementResult,
 } from './types'
 
-interface ClockOptions { now?: () => Date; id?: () => string; walletMode?: WalletMode; environment?: ApplicationEnvironment; tweetEnabled?: boolean; zikakApplicationId?: string }
+interface ClockOptions { now?: () => Date; id?: () => string; walletMode?: WalletMode; environment?: ApplicationEnvironment; tweetEnabled?: boolean; emailEnabled?: boolean; zikakApplicationId?: string }
 type Connection = Pick<Client, 'execute'> | Transaction
 
 function iso(value: unknown) { return new Date(Number(value)).toISOString() }
@@ -55,6 +56,7 @@ export class GameService {
   private readonly clock: () => Date
   private readonly newId: () => string
   private readonly walletMode: WalletMode
+  private readonly emailEnabled: boolean
   private readonly tweetEnabled: boolean
   private readonly zikakApplicationId?: string
   private readonly environment: ApplicationEnvironment
@@ -64,6 +66,7 @@ export class GameService {
     this.newId = options.id ?? randomUUID
     this.walletMode = options.walletMode ?? 'local'
     this.environment = options.environment ?? (this.walletMode === 'local' ? 'local' : 'prod')
+    this.emailEnabled = this.environment === 'prod' && this.walletMode === 'scolo' && options.emailEnabled === true
     this.tweetEnabled = this.environment === 'prod' && this.walletMode === 'scolo' && options.tweetEnabled === true
     const source = this.environment === 'prod' ? /^scolo-prod$/ : /^scolo-dev(?:-[a-z0-9-]+)?$/
     if (options.zikakApplicationId && !source.test(options.zikakApplicationId)) {
@@ -343,6 +346,10 @@ export class GameService {
         winner.amount = safeTotal([winner.amount, entry.payout])
         winners.set(ticket.playerId, winner)
       }
+      if (this.emailEnabled) await queueResults(transaction, {
+        roundId: input.roundId, nextRoundId, now, observedAt: input.observedAt,
+        startingPot: safeTotal([STARTING_POT.amount, result.startingPotCarried]),
+      })
       await enqueueAppearanceTweet(transaction, {
         appearanceId: Number(appearance.id), observedAt: input.observedAt, tool: input.tool, createdAt: now,
         previousAppearanceAt: previousAppearance.occurred_at === null ? null : Number(previousAppearance.occurred_at) * 1000,

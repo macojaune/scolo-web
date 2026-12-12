@@ -659,7 +659,8 @@ export default function PredictionGame({
                     <p>
                       <strong>Pari enregistré.</strong>{' '}
                       {formatPoints(receipt.stake)} Zikak sur le{' '}
-                      {formatDate(receipt.date, { year: 'numeric' })}.
+                      {formatDate(receipt.date, { year: 'numeric' })}.{' '}
+                      {player?.registered && <a href="#emails" style={{ textDecoration: 'underline' }}>Gérer mes alertes email</a>}
                     </p>
                   </div>
                 )}

@@ -1,0 +1,51 @@
+.preferences {
+  max-width: 720px;
+  margin: 40px auto 0;
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+  scroll-margin-top: 24px;
+}
+.preferences > p, .compose > p, .choice small {
+  display: block;
+  line-height: 1.55;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.preferences > p:first-of-type { margin: 10px 0 16px; }
+.preferences a, .compose summary, .status { color: var(--accent); }
+.choice {
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  cursor: pointer;
+}
+.choice + .choice { border-top: 1px solid var(--line); }
+.choice input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 3px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.choice small { margin-top: 4px; }
+.status { min-height: 22px; font-size: .88rem; }
+.compose { margin-top: 16px; }
+.compose summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.compose textarea {
+  min-width: 0;
+  color: inherit;
+  resize: vertical;
+  font: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 12px 14px;
+  width: 100%;
+}
+.compose textarea:focus-visible { outline: 3px solid #f59e0b; outline-offset: 4px; }
+.compose button { white-space: normal; max-width: 100%; }
+.compose form { grid-template-columns: minmax(0, 1fr); }
+.compose form > div { min-width: 0; }
+.preview { overflow-wrap: anywhere; }
+.preview > p:first-of-type { white-space: pre-wrap; margin-top: 12px; }

@@ -1,3 +1,4 @@
+import EmailPreferences from '~/components/EmailPreferences'
 import WeaponEasterEgg from '~/components/weapons/WeaponEasterEgg'
 import { useAuth, SignInButton, UserButton } from '@clerk/nextjs'
 import { useEffect, useRef, useState } from 'react'
@@ -196,6 +197,7 @@ export default function GamePage() {
               isSignedIn={Boolean(isSignedIn)}
               ready={isLoaded && joinedUser === userId}
             />
+            {userId && player?.registered && <EmailPreferences key={userId} viewerId={userId} />}
           </main>
         )}
         <footer className="site-footer">
