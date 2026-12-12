@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { createClient } from '@libsql/client'
+import { createClient, type InStatement } from '@libsql/client'
 import { createBufferPublisher, type BufferPost } from '../src/server/social/buffer'
 import { dispatchBufferAppearance, reconcileBufferPosts } from '../src/server/social/buffer-outbox'
 import { buildAppearanceTweet, enqueueAppearanceTweet } from '../src/server/social/tweet-outbox'
@@ -157,7 +157,7 @@ test('database failure after Buffer acceptance leaves sending and prevents repos
   const { client, queued } = await fixture(t); await queued()
   let calls = 0
   const api = publisher(async () => { calls++; return queuedPost })
-  const failing = { execute: (statement: Parameters<typeof client.execute>[0]) => {
+  const failing = { execute: (statement: InStatement) => {
     if (typeof statement !== 'string' && statement.sql.startsWith('INSERT INTO scolo_buffer_posts')) throw new Error('DB unavailable after acceptance')
     return client.execute(statement)
   } }

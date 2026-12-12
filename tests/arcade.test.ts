@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createClient, type Client } from '@libsql/client'
+import { createClient, type Client, type InStatement } from '@libsql/client'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -273,7 +273,7 @@ test('hosted arcade requires explicit preparation and performs no runtime DDL', 
     const calls: string[] = []
     const hosted = new Proxy(client, { get(target, key) {
       if (key === 'protocol') return 'https'
-      if (key === 'execute') return (statement: Parameters<Client['execute']>[0]) => {
+      if (key === 'execute') return (statement: InStatement) => {
         calls.push(typeof statement === 'string' ? statement : statement.sql)
         return target.execute(statement)
       }
