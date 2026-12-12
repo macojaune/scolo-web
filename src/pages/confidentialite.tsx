@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <main className="privacy-page">
         <Link href="/" className="button">← Retour à BÈT a milpat</Link>
         <header>
-          <p className="privacy-date">Politique de confidentialité · 28 octobre 2026</p>
+          <p className="privacy-date">Politique de confidentialité · 12 décembre 2026</p>
           <h1>Tes données sur BÈT a milpat</h1>
           <p>
             BÈT a milpat est le jeu de pronostics de Marvin (macojaune), responsable
@@ -46,6 +46,25 @@ export default function PrivacyPage() {
             permettent de vérifier les opérations et d’éviter les doublons ou
             les abus. Ce traitement repose sur l’intérêt légitime de garder un
             jeu fiable et de résoudre les contestations.
+          </p>
+        </section>
+
+        <section id="emails" aria-labelledby="privacy-emails">
+          <h2 id="privacy-emails">Tes emails de jeu</h2>
+          <p>
+            Avec ton accord, Marvin peut t’écrire quand tu gagnes un pari ou pour
+            te rappeler une nouvelle manche et annoncer des nouveautés. Ces deux
+            choix sont facultatifs et désactivés au départ. Les rappels et annonces
+            sont limités à deux emails sur 30 jours, espacés d’au moins sept jours.
+          </p>
+          <p>
+            Scolo conserve tes choix, leurs dates, la version du texte accepté,
+            l’identifiant de ton adresse principale chez Clerk et le suivi des envois.
+            Avant l’envoi, Scolo vérifie cette adresse auprès de Clerk et transmet
+            à <a href="https://www.brevo.com/fr/legal/privacypolicy/">Brevo</a> ton
+            adresse et le message pour sa distribution. Tu peux retirer ton accord
+            dans <Link href="/#emails">tes préférences</Link> ou via le lien de
+            désinscription de chaque email, sans effet sur tes paris.
           </p>
         </section>
 

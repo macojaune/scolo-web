@@ -7,8 +7,10 @@ import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
  * All routers added in /api/routers should be manually added here.
  */
 import { arcadeRouter } from './routers/arcade';
+import { mailRouter } from './routers/mail';
 export const mainRouter = createTRPCRouter({
   arcade: arcadeRouter,
+  mail: mailRouter,
   app: appRouter,
 });
 

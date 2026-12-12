@@ -1,3 +1,4 @@
+import { mailSchema } from '../mail/schema'
 import { arcadeSchema } from '../arcade/schema'
 import type { Client } from '@libsql/client'
 import { participationSchema } from '../social/participation-tweets'
@@ -7,7 +8,7 @@ import { zikakOutboxSchema } from '../zikak/outbox'
 import { pointJobsSchema } from '../zikak/jobs'
 import { STARTING_POT } from '../../game/starting-pot'
 
-export const GAME_SCHEMA_VERSION = '2026-11-29-starting-pot-v8'
+export const GAME_SCHEMA_VERSION = '2026-12-12-email-v9'
 
 // Repeatable bootstrap. Historical auth, credits and bets are neither
 // rewritten nor considered spendable Zikak. CHECKs also protect direct SQL use.
@@ -87,6 +88,7 @@ const statements = [
   ...zikakOutboxSchema,
   ...pointJobsSchema,
   ...arcadeSchema,
+  ...mailSchema,
   ...participationSchema,
   participationBufferPostsSchema,
 ]

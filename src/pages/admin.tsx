@@ -1,3 +1,4 @@
+import EmailAnnouncements from '~/components/EmailAnnouncements'
 import { SignInButton, useAuth } from '@clerk/nextjs'
 import Head from 'next/head'
 import Link from 'next/link'
@@ -388,6 +389,7 @@ function AdminSession({ userId }: { userId: string }) {
           alreadySettled={receipt?.roundId === game.data.round.id}
         />
       )}
+      <EmailAnnouncements />
     </>
   )
 }

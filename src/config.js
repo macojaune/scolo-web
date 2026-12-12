@@ -4,6 +4,7 @@
 /** @typedef {{ SCOLO_WALLET_MODE: WalletMode, DATABASE_URL: string, DATABASE_AUTH_TOKEN?: string }} DatabaseConfiguration */
 /** @typedef {EnvironmentConfiguration & { APP_URL: string }} ApplicationConfiguration */
 /** @typedef {{ SCOLO_TWEETS_ENABLED?: 'true' | 'false', BUFFER_API_KEY?: string, BUFFER_CHANNEL_ID?: string }} TweetConfiguration */
+/** @typedef {{ SCOLO_EMAILS_ENABLED?: 'true' | 'false', BREVO_API_KEY?: string, SCOLO_EMAIL_FROM?: string }} EmailConfiguration */
 /** @typedef {EnvironmentConfiguration & { SCOLO_ZIKAK_SYNC_ENABLED?: 'true' | 'false', ZIKAK_API_ORIGIN?: string, ZIKAK_APPLICATION_ID?: string, ZIKAK_INTEGRATION_TOKEN?: string }} PointSyncConfiguration */
 
 const loopbackNames = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -91,11 +92,26 @@ export function pointSyncConfiguration(config) {
   return { origin: origin.origin, applicationId, token }
 }
 
-/** @param {DatabaseConfiguration & ApplicationConfiguration & TweetConfiguration & PointSyncConfiguration & { CLERK_SECRET_KEY: string, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: string }} config */
+/** @param {ApplicationConfiguration & EmailConfiguration} config */
+export function emailConfiguration(config) {
+  if (config.SCOLO_EMAILS_ENABLED !== 'true') return null
+  const origin = applicationOrigin(config)
+  const apiKey = config.BREVO_API_KEY
+  const sender = config.SCOLO_EMAIL_FROM
+  if (applicationEnvironment(config) !== 'prod' || config.SCOLO_WALLET_MODE !== 'scolo' ||
+    origin !== 'https://scolo.marvinl.com' || !apiKey || /\s/.test(apiKey) ||
+    !sender || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(sender)) {
+    throw new Error('Brevo exige Scolo PROD, une clé API et un expéditeur vérifié.')
+  }
+  return { origin, apiKey, sender }
+}
+
+/** @param {DatabaseConfiguration & ApplicationConfiguration & EmailConfiguration & TweetConfiguration & PointSyncConfiguration & { CLERK_SECRET_KEY: string, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: string }} config */
 export function assertDeploymentConfiguration(config) {
   assertDatabaseConfiguration(config)
   applicationOrigin(config)
   pointSyncConfiguration(config)
+  emailConfiguration(config)
   const environment = applicationEnvironment(config)
   if (environment === 'prod' && config.SCOLO_WALLET_MODE !== 'scolo') throw new Error('PROD exige le portefeuille Scolo persistant Turso.')
   if (environment === 'local' && config.SCOLO_WALLET_MODE !== 'local') throw new Error('Le local exige une base SQLite de test.')
