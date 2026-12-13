@@ -142,5 +142,6 @@ Compteur et boutons arrondis à 6 px ; calendrier à 12 px ; zone de mise à ang
 
 ### Don't:
 
+- **Don't** Représenter une scolopendre dans les posts, stories, vidéos ou emails, même sous forme de dessin ou de pictogramme.
 - **Don't** Reprendre les assets ou les règles de jeu des références d’inspiration.
 - **Don't** Réintroduire les palettes vert, crème ou prune des premières propositions rejetées.
