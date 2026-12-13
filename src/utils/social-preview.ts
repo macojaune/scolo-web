@@ -1,5 +1,7 @@
+import { PUBLIC_NAME } from './brand'
+
 export const SOCIAL_TITLE = 'Parie sur la prochaine rencontre'
-export const SOCIAL_DESCRIPTION = 'Choisis la date du prochain scolopendre chez Marvin et joue avec des Zikak fictifs.'
+export const SOCIAL_DESCRIPTION = `Choisis la date du prochain scolopendre chez ${PUBLIC_NAME} et joue avec des Zikak fictifs.`
 export const SOCIAL_WIDTH = 1200
 export const SOCIAL_HEIGHT = 630
 export const SOCIAL_IMAGE_VERSION = 'bet-a-milpat-v1'

@@ -21,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const id = z.string().uuid().safeParse(req.query.code)
   if (!id.success) return res.status(400).send(page('<p>Lien incomplet. Utilise celui de ton email.</p>'))
   if (req.method === 'GET') return res.status(200).send(page(`<h1>Arrêter ces emails ?</h1>
-    <p>Seule la catégorie de ce message sera désactivée. Tes paris et tes points restent inchangés.</p>
+    <p>Tu ne recevras plus les emails de nouvelle apparition. Tes paris et tes points restent inchangés.</p>
     <form method="post"><button type="submit">Me désinscrire</button></form>`))
   if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).end() }
   try {

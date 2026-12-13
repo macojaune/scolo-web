@@ -347,7 +347,7 @@ export class GameService {
         winners.set(ticket.playerId, winner)
       }
       if (this.emailEnabled) await queueResults(transaction, {
-        roundId: input.roundId, nextRoundId, now, observedAt: input.observedAt,
+        roundId: input.roundId, now, observedAt: input.observedAt,
         startingPot: safeTotal([STARTING_POT.amount, result.startingPotCarried]),
       })
       await enqueueAppearanceTweet(transaction, {

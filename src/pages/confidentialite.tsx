@@ -1,3 +1,4 @@
+import { PUBLIC_NAME } from '~/utils/brand'
 import Head from 'next/head'
 import Link from 'next/link'
 
@@ -14,7 +15,7 @@ export default function PrivacyPage() {
           <p className="privacy-date">Politique de confidentialité · 12 décembre 2026</p>
           <h1>Tes données sur BÈT a milpat</h1>
           <p>
-            BÈT a milpat est le jeu de pronostics de Marvin (macojaune), responsable
+            BÈT a milpat est le jeu de pronostics de {PUBLIC_NAME}, responsable
             des données du site. Pour toute question ou demande concernant tes
             données, écris à <a href="mailto:hello@macojaune.com">hello@macojaune.com</a>.
           </p>
@@ -52,13 +53,13 @@ export default function PrivacyPage() {
         <section id="emails" aria-labelledby="privacy-emails">
           <h2 id="privacy-emails">Tes emails de jeu</h2>
           <p>
-            Avec ton accord, Marvin peut t’écrire quand tu gagnes un pari ou pour
-            te rappeler une nouvelle manche et annoncer des nouveautés. Ces deux
-            choix sont facultatifs et désactivés au départ. Les rappels et annonces
-            sont limités à deux emails sur 30 jours, espacés d’au moins sept jours.
+            Si tu t’abonnes, {PUBLIC_NAME} t’envoie un email à chaque nouvelle apparition.
+            Il annonce l’ouverture de la manche suivante et présente tes gains si
+            tu as gagné. Il peut aussi te proposer un nouveau jeu à tester.
+            Cet abonnement est facultatif et désactivé par défaut.
           </p>
           <p>
-            Scolo conserve tes choix, leurs dates, la version du texte accepté,
+            Scolo conserve ton choix, sa date, la version du texte accepté,
             l’identifiant de ton adresse principale chez Clerk et le suivi des envois.
             Avant l’envoi, Scolo vérifie cette adresse auprès de Clerk et transmet
             à <a href="https://www.brevo.com/fr/legal/privacypolicy/">Brevo</a> ton
@@ -74,7 +75,7 @@ export default function PrivacyPage() {
             Quand ce raccordement est activé, le serveur transmet à Zikak ton
             identifiant de joueur, ton pseudo et les adresses email de ton compte,
             avec leur état de vérification indiqué par Clerk. Cela permet de
-            rechercher ton profil parmi les contacts déjà connus de Marvin avant
+            rechercher ton profil parmi les contacts déjà connus de {PUBLIC_NAME} avant
             d’en créer un nouveau, puis d’y associer les mouvements de points.
           </p>
           <p>

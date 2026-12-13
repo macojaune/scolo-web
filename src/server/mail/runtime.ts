@@ -45,6 +45,6 @@ export function startEmailWorker(client: Client) {
 }
 
 /** Only wake a worker after the settlement has committed. */
-export function notifyWinners() {
+export function notifySubscribers() {
   if (env.SCOLO_EMAILS_ENABLED === 'true') workers.get(getDatabaseClient(env))?.()
 }

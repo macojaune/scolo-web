@@ -9,11 +9,11 @@ import { useScoreRecovery } from '../sandale/useScoreRecovery'
 import SandaleLeaderboard from '../sandale/SandaleLeaderboard'
 import styles from './Weapons.module.css'
 const Game = dynamic(() => import('./WeaponGame'), { ssr:false, loading: () => <p role="status">Préparation du jeu…</p> })
-export default function WeaponEasterEgg({ game, recordsOpen }: { game: WeaponGame; recordsOpen: boolean }) {
-  const [open,setOpen] = useState(false), [ranking,setRanking] = useState(false)
+export default function WeaponEasterEgg({ game, recordsOpen, onExitLink }: { game: WeaponGame; recordsOpen: boolean; onExitLink?: () => void }) {
+  const [open,setOpen] = useState(Boolean(onExitLink)), [ranking,setRanking] = useState(false)
   const [autoStart, setAutoStart] = useState(false)
   const [result, setResult] = useState<CompletedWeaponScore>()
-  const dialog = useRef<HTMLDialogElement>(null), played = useRef(false), seen = useRef(new Set<string>())
+  const dialog = useRef<HTMLDialogElement>(null), played = useRef(Boolean(onExitLink)), seen = useRef(new Set<string>())
   const scores = useScoreRecovery(game)
   const openLeaderboard = useCallback((finished?: CompletedWeaponScore) => {
     dialog.current?.close()
@@ -32,11 +32,16 @@ export default function WeaponEasterEgg({ game, recordsOpen }: { game: WeaponGam
     }
     if (ranking && pending?.claimed) markScoreSeen(pending.id)
   }, [scores.pending.data,scores.busy,recordsOpen,ranking])
-  return <div className={styles.slot}>
-    <button type="button" className={styles.trigger} aria-label={`Jouer avec ${gameLabel(game)}`} onClick={() => { played.current=true;setAutoStart(false);setOpen(true) }}><Image src={`/${game}.png`} width={200} height={200} alt={gameLabel(game)} unoptimized /></button>
-    <dialog ref={dialog} className={styles.dialog} aria-label={`Mini-jeu : ${gameLabel(game)}`} onCancel={() => setOpen(false)} onClick={event => { if (event.target===event.currentTarget) { const box=event.currentTarget.getBoundingClientRect(); if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)setOpen(false) } }}>
-      {open && <Game game={game} autoStart={autoStart} onClose={() => setOpen(false)} onLeaderboard={openLeaderboard} />}
+  function close() {
+    setOpen(false)
+    setRanking(false)
+    onExitLink?.()
+  }
+  return <div className={onExitLink ? undefined : styles.slot}>
+    {!onExitLink && <button type="button" className={styles.trigger} aria-label={`Jouer avec ${gameLabel(game)}`} onClick={() => { played.current=true;setAutoStart(false);setOpen(true) }}><Image src={`/${game}.png`} width={200} height={200} alt={gameLabel(game)} unoptimized /></button>}
+    <dialog ref={dialog} className={styles.dialog} aria-label={`Mini-jeu : ${gameLabel(game)}`} onCancel={close} onClick={event => { if (event.target===event.currentTarget) { const box=event.currentTarget.getBoundingClientRect(); if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)close() } }}>
+      {open && <Game game={game} autoStart={autoStart} onClose={close} onLeaderboard={openLeaderboard} />}
     </dialog>
-    <SandaleLeaderboard game={game} open={ranking && !recordsOpen} onClose={() => setRanking(false)} scores={scores} finished={result} onReplay={() => { played.current=true;setRanking(false);setAutoStart(game === 'coutelas');setOpen(true) }} />
+    <SandaleLeaderboard game={game} open={ranking && !recordsOpen} onClose={close} scores={scores} finished={result} onReplay={() => { played.current=true;setRanking(false);setAutoStart(game === 'coutelas');setOpen(true) }} />
   </div>
 }

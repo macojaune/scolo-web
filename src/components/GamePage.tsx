@@ -14,7 +14,7 @@ import PredictionGame from '~/components/PredictionGame'
 import ZikakLabel from '~/components/ZikakLabel'
 import type { PublicGame } from '~/server/game/types'
 import { api } from '~/utils/api'
-import { BRAND_NAME } from '~/utils/brand'
+import { BRAND_NAME, PUBLIC_NAME } from '~/utils/brand'
 import { SOCIAL_DESCRIPTION, SOCIAL_TITLE } from '~/utils/social-preview'
 import { trackGameEvent } from '~/utils/analytics'
 import { rememberDraftForSignIn } from '~/utils/game-draft'
@@ -29,6 +29,12 @@ export default function GamePage() {
   const router = useRouter()
   const recordsGame = router.isReady ? leaderboardGame(router.query.classement) : null
   const recordsOpen = recordsGame !== null
+  const playCoutelas = router.isReady && router.query.jeu === 'coutelas' && !recordsOpen
+  function leaveCoutelas() {
+    const query = { ...router.query }
+    delete query.jeu
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false })
+  }
   function changeRecords(next: 'coutelas' | 'sandale' | null) {
     if (!recordsOpen) return
     const query = { ...router.query }
@@ -186,7 +192,7 @@ export default function GamePage() {
             </section>
             <div className="observation-layout">
               <CurrentRun game={game.data} />
-              <LastEncounter game={game.data} recordsOpen={recordsOpen} />
+              <LastEncounter game={game.data} recordsOpen={recordsOpen} linkedGame={playCoutelas} />
             </div>
             <EncounterHistory history={game.data.history} />
             <PredictionGame
@@ -203,7 +209,7 @@ export default function GamePage() {
         <footer className="site-footer">
           <p className="footer-signature">
             Barricadé entre deux coups de digrain par{' '}
-            <a href="https://marvinl.com">MarvinL.com</a>
+            <a href="https://marvinl.com">{PUBLIC_NAME}</a>
           </p>
           <p className="footer-details">
             <span>Parie avec des points fictifs. Aucun argent réel.</span>
@@ -213,6 +219,7 @@ export default function GamePage() {
             <Link href="/confidentialite">Confidentialité</Link>
           </p>
         </footer>
+        {playCoutelas && <WeaponEasterEgg game="coutelas" recordsOpen={false} onExitLink={leaveCoutelas} />}
         <SandaleLeaderboard game={recordsGame ?? 'sandale'} view="records" open={recordsOpen}
           onRecordsGameChange={changeRecords} onClose={() => changeRecords(null)} />
       </div>
@@ -270,7 +277,7 @@ function CurrentRun({ game }: { game: PublicGame }) {
   )
 }
 
-function LastEncounter({ game, recordsOpen }: { game: PublicGame; recordsOpen: boolean }) {
+function LastEncounter({ game, recordsOpen, linkedGame }: { game: PublicGame; recordsOpen: boolean; linkedGame: boolean }) {
   const encounter = game.lastAppearance
   const weapons: Record<string, string> = {
     sandale: 'Sandale',
@@ -299,6 +306,7 @@ function LastEncounter({ game, recordsOpen }: { game: PublicGame; recordsOpen: b
         )}
       </div>
       {encounter && Object.hasOwn(weapons, encounter.tool) && (
+        linkedGame ? <Image src={`/${encounter.tool}.png`} width={200} height={200} alt={weapons[encounter.tool] ?? encounter.tool} unoptimized /> :
         encounter.tool === 'sandale' ? <SandaleEasterEgg recordsOpen={recordsOpen} /> : encounter.tool === 'digrain' || encounter.tool === 'coutelas' ? <WeaponEasterEgg key={encounter.tool} game={encounter.tool} recordsOpen={recordsOpen} /> : <Image
           src={`/${encounter.tool}.png`}
           width={200}

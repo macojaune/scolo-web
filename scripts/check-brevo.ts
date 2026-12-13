@@ -26,7 +26,7 @@ async function check() {
   })
   const result = await sandbox({
     id:randomUUID(), subscriptionId:randomUUID(), email:'scolo-sandbox@example.invalid',
-    subject:'Test Scolo', body:'Vérification de la configuration.', kind:'announcement',
+    subject:'Test Scolo', observedAt:new Date().toISOString(), startingPot:5, payout:0, game:null,
   })
   if (result.status !== 'accepted') return 'Test sandbox Brevo non confirmé.'
 }

@@ -1,3 +1,4 @@
+import { PUBLIC_NAME } from '~/utils/brand'
 import EmailAnnouncements from '~/components/EmailAnnouncements'
 import { SignInButton, useAuth } from '@clerk/nextjs'
 import Head from 'next/head'
@@ -301,7 +302,7 @@ function AdminSession({ userId }: { userId: string }) {
   if (!allowed) {
     return (
       <section className="admin-panel" aria-labelledby="admin-denied-title">
-        <h2 id="admin-denied-title">Cette page est réservée à Marvin.</h2>
+        <h2 id="admin-denied-title">Cette page est réservée à {PUBLIC_NAME}.</h2>
         <p>
           Tu peux suivre les résultats et poser tes pronostics depuis le jeu.
         </p>
@@ -442,6 +443,7 @@ function SettlementForm({
   const editVersion = useRef(0)
   const confirmationInFlight = useRef(false)
   const previewRequest = api.app.previewSettlement.useMutation()
+  const emailStats = api.mail.stats.useQuery(undefined, { enabled: Boolean(preview) })
   const settlement = api.app.settleRound.useMutation()
   const history = api.app.addHistoricalAppearance.useMutation()
   const busy =
@@ -676,6 +678,7 @@ function SettlementForm({
             l’apparition sont remboursés, y compris ceux ajoutés entre cet
             aperçu et ta confirmation.
           </p>
+          {emailStats.data?.enabled && <p>Chaque abonné recevra un email de nouvelle apparition avec ses gains éventuels.</p>}
           <div className="admin-actions">
             <button
               className="button button-primary"
