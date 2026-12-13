@@ -8,14 +8,14 @@ import { emailConfiguration } from '../src/config.js'
 import { migrateGameDatabase } from '../src/server/db/local-migrations'
 import { createGameService } from '../src/server/game/service'
 import { preferences, setPreference, unsubscribe } from '../src/server/mail/preferences'
-import { dispatchNext, previewAnnouncement, queueAnnouncement, type Delivery, type MailTransport } from '../src/server/mail/outbox'
+import { dispatchNext, nextFeature, subject, type Delivery, type MailTransport } from '../src/server/mail/outbox'
 import { emailHtml, emailText } from '../src/server/mail/template'
 import { brevoSender } from '../src/server/mail/brevo'
 
 const start = Date.parse('2030-01-01T12:00:00Z')
 const hour = 3600000
 const day = 24 * hour
-const message = { subject: 'Nouveau jeu', body: 'Le coutelas est disponible.' }
+const origin = 'https://scolo.marvinl.com'
 
 async function fixture(t: TestContext, emailEnabled = true) {
   const directory = await mkdtemp(join(tmpdir(), 'scolo-mail-'))
@@ -29,9 +29,9 @@ async function fixture(t: TestContext, emailEnabled = true) {
   const bet = (userId: string, key: string, days = 1, round = roundId) => service.placePrediction({
     userId, roundId: round, predictedAt: new Date(now+days*day), stake: 1, idempotencyKey: key,
   })
-  const enable = async (userId: string, kind: 'wins'|'news' = 'news') => {
+  const enable = async (userId: string) => {
     await service.ensurePlayer({ userId })
-    await setPreference(db, userId, kind, 'addr-'+userId, now)
+    await setPreference(db, userId, 'addr-'+userId, now)
   }
   const sent: Delivery[] = []
   const transport: MailTransport = {
@@ -39,47 +39,29 @@ async function fixture(t: TestContext, emailEnabled = true) {
     send: async data => { sent.push(data); return { status: 'accepted', receipt: 'receipt' } },
   }
   const dispatch = (overrides: Partial<MailTransport> = {}) => dispatchNext(db, { ...transport, ...overrides }, () => now)
-  const preview = () => previewAnnouncement(db, message, now)
-  const queue = async () => queueAnnouncement(db, message, (await preview()).revision, now)
+  const drain = async () => {
+    for (let i=0;i<10;i++) if (!await dispatch()) return
+    assert.fail('Outbox did not drain')
+  }
   const rows = async () => (await db.execute('SELECT * FROM scolo_email_outbox')).rows
-  return { db, service, sent, dispatch, enable, settle, bet, preview, queue, rows, advance: (ms: number) => { now += ms } }
+  return { db, service, sent, dispatch, enable, settle, bet, drain, rows, advance: (ms: number) => { now += ms } }
 }
 
 test('existing and newly registered players start opted out, and enabling later never replays old events', async t => {
   const f = await fixture(t)
   await f.bet('alice','bet')
   await migrateGameDatabase(f.db)
-  assert.deepEqual(await preferences(f.db,'alice'), { wins:false, news:false })
+  assert.deepEqual(await preferences(f.db,'alice'), { appearances:false })
   f.advance(2*hour)
   await f.settle()
-  await f.enable('alice','wins')
   await f.enable('alice')
   await f.settle()
   assert.equal((await f.rows()).length,0)
 })
 
-test('one win per player sums winning tickets including starting pot, even on settlement retry and competing workers', async t => {
-  const f = await fixture(t)
-  for (const user of ['alice','bob']) await f.enable(user,'wins')
-  await f.bet('alice','one')
-  await f.bet('alice','two')
-  await f.bet('bob','three',4)
-  f.advance(2*hour)
-  await f.settle()
-  await f.settle()
-  await Promise.all([f.dispatch(),f.dispatch()])
-  assert.equal(f.sent.length,1)
-  assert.equal(f.sent[0]!.kind,'win')
-  assert.equal(f.sent[0]!.email,'alice@example.invalid')
-  assert.equal(f.sent[0]!.amount,8)
-  assert.match(emailHtml(f.sent[0]!,'https://scolo.marvinl.com','#'),/8 Zikak/)
-  assert.equal((await f.rows())[0]!.status,'accepted')
-})
-
 test('disabled mode queues nothing and never needs a key', async t => {
   const f = await fixture(t,false)
   await f.enable('alice')
-  await f.enable('alice','wins')
   await f.bet('alice','bet')
   f.advance(2*hour)
   await f.settle()
@@ -93,132 +75,105 @@ test('disabled mode queues nothing and never needs a key', async t => {
   assert.throws(() => emailConfiguration({ ...enabled, APP_URL:'https://example.invalid' }))
 })
 
-test('reminders wait 24h and recheck participation in the new round', async t => {
+test('one immediate email per subscriber, combined winning tickets and a shared one-time feature', async t => {
   const f = await fixture(t)
-  await f.enable('alice')
-  await f.enable('bob')
+  for (const user of ['alice','bob','no-bet']) await f.enable(user)
+  await f.bet('alice','one')
+  await f.bet('alice','two')
+  await f.bet('bob','three',4)
   f.advance(2*hour)
-  const { nextRoundId } = await f.settle()
-  await f.bet('bob','bet',2,nextRoundId!)
-  f.advance(day-1)
-  assert.equal(await f.dispatch(),false)
-  f.advance(1)
-  await f.dispatch()
-  await f.dispatch()
-  assert.deepEqual(f.sent.map(m => [m.kind,m.email]),[['reminder','alice@example.invalid']])
-})
-
-test('closed rounds and old messages are skipped', async t => {
-  const f = await fixture(t)
-  await f.enable('alice')
-  f.advance(2*hour)
-  const { nextRoundId } = await f.settle()
-  f.advance(2*hour)
-  await f.settle(nextRoundId!)
+  await f.settle()
+  await f.settle()
+  await Promise.all([f.dispatch(),f.dispatch()])
+  await f.drain()
+  assert.equal(f.sent.length,3)
+  assert.equal(f.sent.find(d => d.email==='alice@example.invalid')?.payout,8)
+  for (const d of f.sent) {
+    assert.equal(d.startingPot,5)
+    assert.equal(d.game,'coutelas')
+    assert.equal(d.subject,subject)
+    if (d.email!=='alice@example.invalid') assert.equal(d.payout,0)
+    assert.equal(emailHtml(d,origin,'#').includes('8 Zikak'),d.email==='alice@example.invalid')
+  }
+  assert.equal(new Set(f.sent.map(m => m.email)).size,3)
   f.advance(day)
-  await f.dispatch()
-  f.advance(2*day)
-  await f.dispatch()
-  assert.deepEqual((await f.rows()).map(r => r.status),['skipped','skipped'])
+  assert.equal(await f.dispatch(),false)
+  assert.equal((await f.rows()).length,3)
 })
 
-test('unsubscribe cancels pending mail even during lookup, keeps the other category and cannot revoke a fresh consent', async t => {
+test('two close appearances both notify, even if the player bet again, and the feature is not repeated', async t => {
+  const f = await fixture(t)
+  f.advance(2*hour)
+  const first = await f.settle()
+  assert.equal(await nextFeature(f.db),'coutelas')
+  await f.enable('alice')
+  f.advance(2*hour)
+  const second = await f.settle(first.nextRoundId!)
+  await f.bet('alice','bet',1,second.nextRoundId!)
+  f.advance(2*hour)
+  await f.settle(second.nextRoundId!)
+  await f.drain()
+  assert.deepEqual(f.sent.map(m => [m.game,m.startingPot,m.payout]),[['coutelas',15,0],[null,5,16]])
+  assert.doesNotMatch(emailHtml(f.sent[1]!,origin,'#'),/coutelas|Nouveau jeu|<img/i)
+})
+
+test('old preferences cannot opt players in, and new consent does not revive pending or old links', async t => {
   const f = await fixture(t)
   await f.enable('alice')
-  await f.enable('alice','wins')
-  await f.queue()
+  await f.db.execute('UPDATE scolo_email_subscriptions SET version=1')
+  assert.deepEqual(await preferences(f.db,'alice'),{appearances:false})
+  f.advance(2*hour)
+  const before = await f.settle()
+  assert.equal((await f.rows()).length,0)
+  await f.enable('alice')
+  f.advance(2*hour)
+  await f.settle(before.nextRoundId!)
   const id = String((await f.rows())[0]!.subscription_id)
   await f.dispatch({ resolve: async () => {
     await unsubscribe(f.db,id)
     return { id:'addr-alice', email:'alice@example.invalid' }
   } })
   assert.equal(f.sent.length,0)
-  assert.deepEqual(await preferences(f.db,'alice'),{ wins:true, news:false })
+  assert.deepEqual(await preferences(f.db,'alice'),{ appearances:false })
   await f.enable('alice')
   await unsubscribe(f.db,id)
-  assert.deepEqual(await preferences(f.db,'alice'),{ wins:true, news:true })
+  assert.deepEqual(await preferences(f.db,'alice'),{ appearances:true })
 })
 
-test('manual preview binds the message and audience, and concurrent confirmations queue only once', async t => {
-  const f = await fixture(t)
-  await f.enable('alice')
-  const { revision } = await f.preview()
-  assert.equal(await queueAnnouncement(f.db,{ ...message, body:'autre contenu' },revision,start),null)
-  await f.enable('bob')
-  assert.equal(await queueAnnouncement(f.db,message,revision,start),null)
-  const current = await f.preview()
-  const confirm = () => queueAnnouncement(f.db,message,current.revision,start)
-  assert.deepEqual(await Promise.all([confirm(),confirm()]),[2,null])
-  assert.equal((await f.rows()).length,2)
-})
-
-test('automatic and manual news share 7-day spacing and rolling 30-day cap, including after re-subscription', async t => {
-  const f = await fixture(t)
-  await f.enable('alice')
-  f.advance(2*hour)
-  await f.settle()
-  f.advance(day)
-  await f.dispatch()
-  await unsubscribe(f.db,f.sent[0]!.subscriptionId)
-  await f.enable('alice')
-  f.advance(7*day-1)
-  assert.equal((await f.preview()).count,0)
-  f.advance(1)
-  assert.equal(await f.queue(),1)
-  await f.dispatch()
-  f.advance(23*day-1)
-  assert.equal((await f.preview()).count,0)
-  f.advance(1)
-  assert.equal((await f.preview()).count,1)
-})
-
-test('a different primary address never inherits consent, and ambiguous attempts never auto-retry', async t => {
-  const f = await fixture(t)
-  await f.enable('alice')
-  await f.queue()
-  await f.dispatch({resolve: async () => ({ id:'different',email:'other@example.invalid' })})
-  assert.equal(f.sent.length,0)
-  assert.equal((await f.rows())[0]!.status,'skipped')
-  assert.equal((await preferences(f.db,'alice')).news,false)
-  await f.enable('bob')
-  await f.queue()
-  await f.dispatch({ resolve: async () => { throw Error('temporary') } })
-  f.advance(hour)
-  while (await f.dispatch({send: async () => { throw Error('timeout') }})) { /* drain */ }
-  assert.ok((await f.rows()).some(r => r.status==='unknown'))
-  assert.equal(await f.dispatch(),false)
-})
-
-test('Brevo receives one HTML message, plain text fallback, personal unsubscribe headers and no credentials in the body', async () => {
-  const config = { apiKey:'private-key',sender:'sender@example.invalid',origin:'https://scolo.marvinl.com' }
-  const delivery: Delivery = { ...message, id:'unique', kind:'announcement', email:'user@example.invalid', subscriptionId:'subscription' }
-  const sender = brevoSender(config, async (url, init) => {
-    assert.equal(url,'https://api.brevo.com/v3/smtp/email')
-    assert.equal(new Headers(init?.headers).get('api-key'),config.apiKey)
-    const raw = String(init?.body)
-    const data = JSON.parse(raw)
-    assert.deepEqual(data.to,[{ email:delivery.email }])
-    assert.match(data.htmlContent,/Me désinscrire/)
-    assert.match(data.htmlContent,/code=subscription/)
-    assert.match(data.htmlContent,/Le coutelas est disponible/)
-    assert.doesNotMatch(data.htmlContent,/<(script|img|iframe)\b/i)
-    assert.equal(data.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click')
-    assert.equal(data.headers['List-Unsubscribe'],'<https://scolo.marvinl.com/api/desinscription?code=subscription>')
-    assert.match(data.textContent,/code=subscription/)
-    assert.match(data.textContent,/#jeu/)
-    assert.ok(!raw.includes(config.apiKey))
-    return Response.json({messageId:'ok'},{status:201})
-  })
-  assert.deepEqual(await sender(delivery),{status:'accepted',receipt:'ok'})
-  for (const status of [401,500]) {
-    const result = await brevoSender(config,async () => new Response(null,{status}))(delivery)
-    assert.equal(result.status,status===401?'failed':'unknown')
+test('an address change or an unverified primary never receives the notification', async t => {
+  for (const address of [null,{ id:'different',email:'other@example.invalid' }]) {
+    const f = await fixture(t)
+    await f.enable('alice')
+    f.advance(2*hour)
+    await f.settle()
+    await f.dispatch({resolve:async () => address})
+    assert.equal(f.sent.length,0)
+    assert.equal((await f.rows())[0]!.status,'skipped')
+    if (address) assert.equal((await preferences(f.db,'alice')).appearances,false)
   }
 })
 
-test('late refunded bets and losers receiving replay bonuses do not trigger wins', async t => {
+test('temporary lookups can retry, ambiguous sends never replay and expired messages are skipped', async t => {
   const f = await fixture(t)
-  for (const user of ['winner','late','loser']) await f.enable(user,'wins')
+  await f.enable('alice')
+  f.advance(2*hour)
+  const first = await f.settle()
+  await f.dispatch({resolve:async () => {throw Error('offline')}})
+  assert.equal(await f.dispatch(),false)
+  f.advance(hour)
+  await f.dispatch({send:async () => {throw Error('timeout')}})
+  assert.equal((await f.rows())[0]!.status,'unknown')
+  assert.equal(await f.dispatch(),false)
+  f.advance(2*hour)
+  await f.settle(first.nextRoundId!)
+  f.advance(3*day)
+  await f.drain()
+  assert.equal(f.sent.length,0)
+})
+
+test('late refunds and replay bonuses are excluded from the winning amount', async t => {
+  const f = await fixture(t)
+  for (const user of ['winner','late','loser']) await f.enable(user)
   await f.bet('winner','win')
   for (const key of ['a','b','c']) await f.bet('loser',key,5)
   f.advance(2*hour)
@@ -226,35 +181,48 @@ test('late refunded bets and losers receiving replay bonuses do not trigger wins
   const result = await f.settle()
   assert.equal(result.totalRefunded,1)
   assert.equal(result.totalReplayBonus,2)
-  await f.dispatch()
-  assert.equal(await f.dispatch(),false)
-  assert.deepEqual(f.sent.map(m => m.email),['winner@example.invalid'])
-  assert.equal(f.sent[0]!.amount,9)
+  await f.drain()
+  assert.equal(f.sent.length,3)
+  for (const m of f.sent) assert.equal(m.payout,m.email==='winner@example.invalid'?9:0)
 })
 
-test('a manual announcement takes precedence over a future reminder and does not double-send', async t => {
-  const f = await fixture(t)
-  await f.enable('alice')
-  f.advance(2*hour)
-  await f.settle()
-  await f.queue()
-  await f.dispatch()
-  f.advance(day)
-  await f.dispatch()
-  assert.deepEqual(f.sent.map(m => m.kind),['announcement'])
-})
-
-test('HTML escapes all custom content and matches the plain text ticket and links', () => {
-  const origin = 'https://scolo.marvinl.com'
-  const html = emailHtml({ kind:'announcement',subject:'<script>test</script>',body:'<img src=x>\n& suite' },origin,'#')
-  assert.doesNotMatch(html,/<script|<img/)
-  assert.match(html,/&lt;img src=x&gt;<br>&amp; suite/)
-  const win = { kind:'win',...message,amount:12 } as const
-  const reminder = { kind:'reminder',...message,amount:10 } as const
+test('both formats use local time, only winners see their payout and only featured editions link to the game', () => {
+  const message = { observedAt:'2026-12-13T01:03:00Z',game:'coutelas',startingPot:10,payout:8 } as const
   for (const render of [emailHtml,emailText]) {
-    assert.match(render(win,origin,'#'),/12 Zikak/)
-    assert.match(render(win,origin,'#'),/#mes-paris/)
-    assert.match(render(reminder,origin,'#'),/10 Zikak/)
-    assert.match(render(reminder,origin,'#'),/#jeu/)
+    const mail = render(message,origin,'#')
+    assert.match(mail,/12 décembre à 21\sh\s03/)
+    assert.match(mail,/8 Zikak/)
+    assert.match(mail,/10(?: |&nbsp;)Zikak/)
+    assert.match(mail,/\?jeu=coutelas/)
+    assert.match(mail,/\?classement=coutelas/)
+    assert.match(mail,/top 3/)
+    assert.match(mail,/#jeu/)
+    assert.doesNotMatch(render({ ...message,payout:0 },origin,'#'),/mise comprise|8 Zikak|gagnant/i)
+    assert.doesNotMatch(render({ ...message,game:null },origin,'#'),/coutelas|top 3/i)
+  }
+})
+
+test('individual Brevo payload includes a linked screenshot, text alternative and unsubscribe headers', async () => {
+  const config = { apiKey:'private-key',sender:'sender@example.invalid',origin }
+  const delivery: Delivery = { subject,id:'unique',email:'user@example.invalid',subscriptionId:'subscription',
+    observedAt:'2026-12-12T16:21:00Z',game:'coutelas',startingPot:5,payout:0 }
+  const sender = brevoSender(config, async (url, init) => {
+    assert.equal(url,'https://api.brevo.com/v3/smtp/email')
+    assert.equal(new Headers(init?.headers).get('api-key'),config.apiKey)
+    const raw = String(init?.body)
+    const data = JSON.parse(raw)
+    assert.deepEqual(data.to,[{ email:delivery.email }])
+    assert.match(data.htmlContent,/<a href="https:\/\/scolo\.marvinl\.com\/\?jeu=coutelas"[^>]*>\s*<img src="https:\/\/scolo\.marvinl\.com\/emails\/coutelas.png"/)
+    assert.equal(data.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click')
+    assert.equal(data.headers['List-Unsubscribe'],'<https://scolo.marvinl.com/api/desinscription?code=subscription>')
+    assert.match(data.textContent,/code=subscription/)
+    assert.match(data.htmlContent,/code=subscription/)
+    assert.ok(!raw.includes(config.apiKey))
+    return Response.json({messageId:'ok'},{status:201})
+  })
+  assert.deepEqual(await sender(delivery),{status:'accepted',receipt:'ok'})
+  for (const status of [401,500]) {
+    const result = await brevoSender(config,async () => new Response(null,{status}))(delivery)
+    assert.equal(result.status,status===401?'failed':'unknown')
   }
 })

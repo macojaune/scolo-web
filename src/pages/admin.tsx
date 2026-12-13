@@ -441,6 +441,7 @@ function SettlementForm({
   const editVersion = useRef(0)
   const confirmationInFlight = useRef(false)
   const previewRequest = api.app.previewSettlement.useMutation()
+  const emailStats = api.mail.stats.useQuery(undefined, { enabled: Boolean(preview) })
   const settlement = api.app.settleRound.useMutation()
   const history = api.app.addHistoricalAppearance.useMutation()
   const busy =
@@ -675,6 +676,7 @@ function SettlementForm({
             l’apparition sont remboursés, y compris ceux ajoutés entre cet
             aperçu et ta confirmation.
           </p>
+          {emailStats.data?.enabled && <p>Chaque abonné recevra un email de nouvelle apparition avec ses gains éventuels.</p>}
           <div className="admin-actions">
             <button
               className="button button-primary"

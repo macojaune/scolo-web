@@ -25,32 +25,32 @@ const request = (origin = 'http://localhost:3092') => ({
   headers: { host: 'localhost:3092', origin, 'sec-fetch-site': 'same-origin' },
 }) as unknown as NextApiRequest
 const errorCode = (code: string) => (error: unknown) => error instanceof TRPCError && error.code === code
-const message = { subject:'Nouvelle manche', body:'La nouvelle manche est ouverte.' }
+const message = { winner:true }
 
-test('email preferences belong to the session, and only a same-origin admin can prepare an announcement', async () => {
+test('email preferences belong to the session, and only an admin can preview the notification', async () => {
   const guest = mailRouter.createCaller({ req:request(),userId:null,isAdmin:false })
   await assert.rejects(guest.preferences({viewerId:'alice'}),errorCode('UNAUTHORIZED'))
   const player = mailRouter.createCaller({ req:request(),userId:'alice',isAdmin:false })
-  await assert.rejects(player.change({viewerId:'bob',category:'wins',enabled:false}),errorCode('UNAUTHORIZED'))
+  await assert.rejects(player.change({viewerId:'bob',appearances:false}),errorCode('UNAUTHORIZED'))
   await assert.rejects(player.stats(),errorCode('FORBIDDEN'))
   await assert.rejects(player.preview(message),errorCode('FORBIDDEN'))
-  await assert.rejects(player.announce({ ...message,revision:'a'.repeat(64) }),errorCode('FORBIDDEN'))
+  assert.ok(!('announce' in mailRouter._def.procedures))
   const foreign = mailRouter.createCaller({ req:request('https://elsewhere.example'),userId:'admin',isAdmin:true })
-  await assert.rejects(foreign.preview(message),errorCode('FORBIDDEN'))
+  await assert.rejects(foreign.change({viewerId:'admin',appearances:false}),errorCode('FORBIDDEN'))
 })
 
-test('preview never sends, local confirmations are blocked and GET cannot revoke any consent', async t => {
+test('preview never sends and GET cannot revoke any consent', async t => {
   const db = getDatabaseClient(env)
   t.after(async () => { db.close(); await rm(directory,{ recursive:true,force:true }) })
   await (await getGameService()).ensurePlayer({ userId:'alice' })
-  await setPreference(db,'alice','news','address')
+  await setPreference(db,'alice','address')
   const admin = mailRouter.createCaller({ req:request(),userId:'admin',isAdmin:true })
-  await assert.rejects(admin.preview({ ...message,subject:'Invalid\nFrom: another' }),errorCode('BAD_REQUEST'))
-  const { count,revision,text } = await admin.preview(message)
-  assert.equal(count,1)
+  const { html,text } = await admin.preview(message)
   assert.match(text,/lien individuel/)
-  await assert.rejects(admin.announce({ ...message,revision }),errorCode('FORBIDDEN'))
-  assert.deepEqual(await admin.stats(),{ enabled:false, players:1, wins:0, news:1, pending:0, accepted:0, check:0 })
+  assert.match(html,/8 Zikak/)
+  assert.match(html,/coutelas.png/)
+  assert.doesNotMatch((await admin.preview({winner:false})).html,/8 Zikak/)
+  assert.deepEqual(await admin.stats(),{ enabled:false, players:1, subscribers:1, pending:0, accepted:0, check:0 })
   const code = String((await db.execute('SELECT id FROM scolo_email_subscriptions')).rows[0]!.id)
   const call = async (method:string, token = code) => {
     let status = 0
@@ -60,8 +60,8 @@ test('preview never sends, local confirmations are blocked and GET cannot revoke
   }
   assert.equal(await call('POST','bad'),400)
   assert.equal(await call('GET'),200)
-  assert.equal((await preferences(db,'alice')).news,true)
+  assert.equal((await preferences(db,'alice')).appearances,true)
   assert.equal(await call('POST'),200)
   assert.equal(await call('POST'),200)
-  assert.equal((await preferences(db,'alice')).news,false)
+  assert.equal((await preferences(db,'alice')).appearances,false)
 })

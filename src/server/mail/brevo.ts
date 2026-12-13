@@ -16,7 +16,7 @@ export function brevoSender(config: BrevoConfig, request: typeof fetch = fetch):
         subject: delivery.subject,
         htmlContent: emailHtml(delivery, config.origin, url),
         textContent: emailText(delivery, config.origin, url),
-        tags: [`scolo-${delivery.kind}`],
+        tags: ['scolo-appearance'],
         headers: {
           idempotencyKey: delivery.id,
           'List-Unsubscribe': `<${url}>`,

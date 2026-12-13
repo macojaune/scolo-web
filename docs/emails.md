@@ -1,34 +1,29 @@
-# Emails de BÈT a milpat
+# Email de nouvelle apparition
 
-Le joueur connecté dispose de deux choix indépendants dans « Tes emails de jeu », sous le jeu. Le reçu de pari y renvoie. Les choix sont décochés par défaut pour tous les comptes. Une inscription au jeu ou la vérification d’une adresse ne déclenche aucun email.
+Le joueur connecté peut cocher « Me prévenir à chaque apparition » sous le jeu. Ce choix est facultatif et décoché par défaut. Les anciens abonnements v1 aux gains ou aux rappels occasionnels ne valent pas accord pour cette fréquence. La version 2 utilise une seule préférence et un lien de désinscription sans connexion.
 
-- **Mes gains** regroupe les paris gagnants de la manche par joueur, mise et cagnotte comprises. Les remboursements et bonus sont exclus. Le règlement réveille la file après validation en base.
-- **Rappels et nouveautés** programme un rappel 24 heures après l’ouverture de la manche suivante. Si le joueur a déjà parié ou si la manche est fermée, le rappel est abandonné. Les ajouts historiques ne créent aucun message.
-- Dans **Admin → Emails aux joueurs**, préparer une annonce, relire son aperçu puis confirmer le nombre de destinataires. Le serveur redemande une confirmation si le texte ou la liste a changé. Le nombre affiché est un maximum avant la vérification finale chez Clerk.
+## Règlement et contenu
 
-Les annonces et les rappels partagent une limite de deux tentatives sur 30 jours glissants, espacées d’au moins sept jours. Une notification de gain suspend ces invitations pendant 24 heures. Le désabonnement est possible sans session depuis chaque email. Ouvrir le lien ne change rien avant confirmation. Les clients mail peuvent aussi faire un POST de désinscription en un clic. Un nouvel abonnement dispose d’un nouveau lien.
+La validation d’une rencontre réelle inscrit une notification par joueur abonné dans la même transaction que le règlement. L’envoi peut commencer immédiatement après validation. Chaque nouvelle manche a son propre envoi, sans rappel différé ni campagne séparée. Un ajout historique, une confirmation répétée ou un abonnement ultérieur ne déclenchent aucun envoi rétroactif.
+
+- La notification indique la date et l’heure de Guadeloupe, la nouvelle cagnotte, reports inclus, et un lien vers les paris.
+- Seul un gagnant reçoit le ticket jaune avec la somme de ses paris gagnants, mises comprises. Les remboursements et les bonus sont exclus.
+- La première apparition avec des abonnés après activation inclut le Coutelas pour tous les destinataires. Le bloc disparaît ensuite. La capture du site du 12 décembre 2026 est un exemple cliquable. Le lien ouvre le jeu même si la dernière rencontre a changé. Le classement dispose de son propre lien. Le podium peut créditer jusqu’à 3 Zikak au total pour le Coutelas.
+- Le panneau admin affiche le nombre d’abonnés et un aperçu fictif avec ou sans gain. Aucun bouton d’envoi manuel.
 
 ## Déploiement
 
-En local et en DEV avec SQLite, le jeu applique la migration au démarrage du service. Laisser `SCOLO_EMAILS_ENABLED=false` et les identifiants Brevo absents. Les choix et l’aperçu restent testables. Aucun message n’est programmé.
+En local et en DEV avec SQLite, le jeu applique la migration au démarrage du service. Laisser `SCOLO_EMAILS_ENABLED=false` et les identifiants Brevo absents. Les choix et l’aperçu restent testables, aucun message n’est programmé.
 
-En PROD, avant de déployer le code, vérifier la cible Turso de Scolo et le plan avec les variables serveur de cette application.
+En PROD, le schéma Turso `2026-12-12-email-v9` doit être présent. Le plan se vérifie avec `node --import tsx scripts/prepare-game-db.ts` sur la cible Scolo. La version 2 du consentement utilise les tables v9 existantes. La catégorie `news` stocke la préférence et le type `reminder` désigne la notification unique. La colonne `body` contient les données figées de la manche au format JSON. Le couple joueur et manche ne peut produire qu’une notification de ce type.
 
-```sh
-node --import tsx scripts/prepare-game-db.ts
-```
-
-Depuis la version v8, les seules nouvelles tables attendues sont `scolo_email_subscriptions` et `scolo_email_outbox`. Après validation du plan, appliquer avec `node --import tsx scripts/prepare-game-db.ts --apply`, puis contrôler la conservation des données et la version `2026-12-12-email-v9`. Le serveur public exige cette migration même si l’envoi reste désactivé.
-
-Dans un environnement privé, fournir `BREVO_API_KEY` et `SCOLO_EMAIL_FROM` pour le compte personnel et l’expéditeur actif. Vérifier avec `node --import tsx scripts/check-brevo.ts`. Cette commande interroge le compte et les expéditeurs puis utilise une adresse fictive avec le [mode sandbox Brevo](https://developers.brevo.com/docs/using-sandbox-mode). Ce contrôle ne prouve pas la réception en boîte mail.
-
-Dans Coolify, ces deux variables restent côté serveur à l’exécution. Activer `SCOLO_EMAILS_ENABLED=true` uniquement sur `https://scolo.marvinl.com` en environnement `prod` avec portefeuille `scolo`. Redéployer et vérifier le panneau admin. Aucun import de contacts, rattrapage des anciennes manches ou envoi de campagne automatique à l’activation.
+Dans Coolify, `BREVO_API_KEY` et `SCOLO_EMAIL_FROM` sont réservés au serveur à l’exécution. Activer `SCOLO_EMAILS_ENABLED=true` seulement après validation, sur `https://scolo.marvinl.com` en environnement `prod` avec portefeuille `scolo`. Vérifier que la capture publique et les liens sont disponibles avant activation. La commande facultative `node --import tsx scripts/check-brevo.ts` contacte Brevo en [mode sandbox](https://developers.brevo.com/docs/using-sandbox-mode) avec une adresse fictive.
 
 ## Exploitation
 
-À la première requête au service de jeu après démarrage, le processus Next lance le traitement toutes les minutes, jusqu’à 20 messages par passage. La base conserve les événements et un identifiant d’adresse Clerk. Le serveur récupère l’adresse principale vérifiée juste avant de contacter Brevo, une personne par requête. Chaque envoi comprend une version HTML sans image distante et une version texte. Chaque abonnement est lié à l’identifiant d’adresse choisi.
+À la première requête au service de jeu après démarrage, le serveur lance le traitement toutes les minutes, jusqu’à 20 messages par passage. Le règlement réveille aussi le traitement après validation. L’adresse principale vérifiée est récupérée chez Clerk avant envoi et doit correspondre à l’identifiant accepté. Brevo reçoit une requête individuelle avec HTML et texte. La capture est commune et ne contient aucun identifiant de destinataire.
 
-- Une indisponibilité de Clerk décale la vérification de cinq minutes. Un message expire 48 heures après sa création.
-- `accepted` indique une acceptation par Brevo. Consulter Brevo pour la distribution effective. Les tags sont `scolo-win`, `scolo-reminder` et `scolo-announcement`.
-- Une tentative refusée, interrompue ou ambiguë reste à vérifier. Comparer les journaux Brevo avec l’heure et le reçu éventuel avant toute intervention. Aucune réémission automatique après tentative.
-- Pour suspendre les envois, désactiver le drapeau et redémarrer les instances. Les messages en attente peuvent repartir à la réactivation avant leur expiration. Les préférences et la désinscription restent accessibles.
+- L’ouverture du lien de désinscription ne change rien avant confirmation. Les clients mail peuvent effectuer un POST en un clic.
+- Une indisponibilité de Clerk décale la vérification de cinq minutes. Un message expire après 48 heures.
+- `accepted` indique une acceptation par Brevo. Pour la distribution effective, consulter le tag `scolo-appearance`. Aucune réémission automatique après une tentative refusée ou ambiguë.
+- Pour suspendre les envois, désactiver le drapeau et redémarrer les instances. Les messages en attente peuvent repartir à la réactivation avant leur expiration.

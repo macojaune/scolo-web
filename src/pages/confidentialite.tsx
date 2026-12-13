@@ -52,13 +52,13 @@ export default function PrivacyPage() {
         <section id="emails" aria-labelledby="privacy-emails">
           <h2 id="privacy-emails">Tes emails de jeu</h2>
           <p>
-            Avec ton accord, Marvin peut t’écrire quand tu gagnes un pari ou pour
-            te rappeler une nouvelle manche et annoncer des nouveautés. Ces deux
-            choix sont facultatifs et désactivés au départ. Les rappels et annonces
-            sont limités à deux emails sur 30 jours, espacés d’au moins sept jours.
+            Si tu t’abonnes, Marvin t’envoie un email à chaque nouvelle apparition.
+            Il annonce l’ouverture de la manche suivante et présente tes gains si
+            tu as gagné. Il peut aussi te proposer un nouveau jeu à tester.
+            Cet abonnement est facultatif et désactivé par défaut.
           </p>
           <p>
-            Scolo conserve tes choix, leurs dates, la version du texte accepté,
+            Scolo conserve ton choix, sa date, la version du texte accepté,
             l’identifiant de ton adresse principale chez Clerk et le suivi des envois.
             Avant l’envoi, Scolo vérifie cette adresse auprès de Clerk et transmet
             à <a href="https://www.brevo.com/fr/legal/privacypolicy/">Brevo</a> ton
