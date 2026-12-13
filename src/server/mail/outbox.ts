@@ -6,33 +6,32 @@ import { consentVersion } from './preferences'
 const day = 86_400_000
 type Connection = Pick<Client, 'execute'>
 export type Message = { subject: string; body: string }
-export type Delivery = Message & { id: string; email: string; subscriptionId: string; kind: 'win' | 'reminder' | 'announcement' }
+export type Delivery = Message & { amount?: number; id: string; email: string; subscriptionId: string; kind: 'win' | 'reminder' | 'announcement' }
 
 const date = new Intl.DateTimeFormat('fr-FR', { timeZone: 'America/Guadeloupe', day: 'numeric', month: 'long', year: 'numeric' })
 
 /** Only the first settlement of a live round reaches this transaction. */
 export async function queueResults(tx: Transaction, data: {
-  roundId: string; nextRoundId: string; observedAt: Date; startingPot: number; now: number
+  roundId: string; nextRoundId: string; observedAt: Date; now: number
 }) {
-  const { roundId, nextRoundId, startingPot, now } = data
+  const { roundId, nextRoundId, now } = data
   const when = date.format(data.observedAt)
   // Group by player, including the starting pot already present in each payout.
   await tx.execute({
     sql: `INSERT INTO scolo_email_outbox(id,subscription_id,player_id,kind,event_id,subject,body,created_at,due_at)
-      SELECT lower(hex(randomblob(16))),s.id,s.player_id,'win',?,?,
-        ? || SUM(b.payout) || ' Zikak sur ton compte de jeu, mise comprise.',?,?
+      SELECT lower(hex(randomblob(16))),s.id,s.player_id,'win',?,?,?,?,?
       FROM scolo_email_subscriptions s JOIN scolo_predictions b ON b.player_id=s.player_id
       WHERE s.category='wins' AND s.revoked_at IS NULL AND s.version=? AND b.round_id=? AND b.status='won'
       GROUP BY s.id,s.player_id HAVING SUM(b.payout)>0 ON CONFLICT(player_id,kind,event_id) DO NOTHING`,
-    args: [roundId,'Ton résultat sur BÈT a milpat',`Ton pronostic fait partie des plus proches de l’apparition du ${when}. Tu as reçu `,now,now,consentVersion,roundId],
+    args: [roundId,'Ton pari gagnant sur BÈT a milpat',`J’ai croisé un scolo le ${when}. Ton pronostic était parmi les plus proches.`,now,now,consentVersion,roundId],
   })
   await tx.execute({
     sql: `INSERT INTO scolo_email_outbox(id,subscription_id,player_id,kind,event_id,subject,body,created_at,due_at)
       SELECT lower(hex(randomblob(16))),id,player_id,'reminder',?,?,?,?,?
       FROM scolo_email_subscriptions WHERE category='news' AND revoked_at IS NULL AND version=?
       ON CONFLICT(player_id,kind,event_id) DO NOTHING`,
-    args: [nextRoundId,'Le scolo est revenu. Et le prochain ?',
-      `J’en ai croisé un le ${when}. La nouvelle manche démarre avec ${startingPot} Zikak. À ton avis, quand est-ce que je recroise un scolo ?`,
+    args: [nextRoundId,'Une nouvelle manche sur BÈT a milpat',
+      `J’ai croisé un scolo le ${when}. À ton avis, combien de jours de répit j’aurai cette fois ?`,
       now,now+day,consentVersion],
   })
 }
@@ -109,7 +108,12 @@ export async function dispatchNext(db: Client, transport: MailTransport, clock =
       })
     }
     const row = (await tx.execute({
-      sql: `SELECT m.* FROM scolo_email_outbox m JOIN scolo_email_subscriptions s
+      sql: `SELECT m.*, CASE m.kind
+          WHEN 'win' THEN (SELECT SUM(b.payout) FROM scolo_predictions b
+            WHERE b.round_id=m.event_id AND b.player_id=m.player_id AND b.status='won')
+          WHEN 'reminder' THEN (SELECT starting_pot FROM scolo_rounds WHERE id=m.event_id)
+        END AS ticket_amount
+        FROM scolo_email_outbox m JOIN scolo_email_subscriptions s
         ON s.id=m.subscription_id AND s.player_id=m.player_id
         WHERE m.id=? AND m.status='pending' AND m.due_at<=? AND m.created_at>=?
         AND s.revoked_at IS NULL AND s.address_id=? AND s.version=?
@@ -125,7 +129,7 @@ export async function dispatchNext(db: Client, transport: MailTransport, clock =
       return null
     }
     await tx.execute({ sql: "UPDATE scolo_email_outbox SET status='sending',attempted_at=? WHERE id=? AND status='pending'", args: [now,id] })
-    return { id, email: address.email, kind: row.kind as Delivery['kind'], subscriptionId: String(row.subscription_id),
+    return { id, email: address.email, amount: row.ticket_amount == null ? undefined : Number(row.ticket_amount), kind: row.kind as Delivery['kind'], subscriptionId: String(row.subscription_id),
       subject: String(row.subject), body: String(row.body) }
   })
   if (!delivery) return true

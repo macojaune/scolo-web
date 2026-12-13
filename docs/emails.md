@@ -26,7 +26,7 @@ Dans Coolify, ces deux variables restent côté serveur à l’exécution. Activ
 
 ## Exploitation
 
-À la première requête au service de jeu après démarrage, le processus Next lance le traitement toutes les minutes, jusqu’à 20 messages par passage. La base conserve les événements et un identifiant d’adresse Clerk. Le serveur récupère l’adresse principale vérifiée juste avant de contacter Brevo, une personne par requête. Le contenu envoyé est en texte brut. Chaque abonnement est lié à l’identifiant d’adresse choisi.
+À la première requête au service de jeu après démarrage, le processus Next lance le traitement toutes les minutes, jusqu’à 20 messages par passage. La base conserve les événements et un identifiant d’adresse Clerk. Le serveur récupère l’adresse principale vérifiée juste avant de contacter Brevo, une personne par requête. Chaque envoi comprend une version HTML sans image distante et une version texte. Chaque abonnement est lié à l’identifiant d’adresse choisi.
 
 - Une indisponibilité de Clerk décale la vérification de cinq minutes. Un message expire 48 heures après sa création.
 - `accepted` indique une acceptation par Brevo. Consulter Brevo pour la distribution effective. Les tags sont `scolo-win`, `scolo-reminder` et `scolo-announcement`.

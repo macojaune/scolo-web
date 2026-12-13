@@ -348,7 +348,6 @@ export class GameService {
       }
       if (this.emailEnabled) await queueResults(transaction, {
         roundId: input.roundId, nextRoundId, now, observedAt: input.observedAt,
-        startingPot: safeTotal([STARTING_POT.amount, result.startingPotCarried]),
       })
       await enqueueAppearanceTweet(transaction, {
         appearanceId: Number(appearance.id), observedAt: input.observedAt, tool: input.tool, createdAt: now,

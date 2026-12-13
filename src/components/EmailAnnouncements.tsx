@@ -53,7 +53,8 @@ export default function EmailAnnouncements() {
         {preview.data && <div className={styles.preview}>
           <h3>Aperçu de l’email</h3>
           <strong>{preview.data.subject}</strong>
-          <p>{preview.data.text}</p>
+          <iframe title="Aperçu HTML de l’annonce" sandbox="" srcDoc={preview.data.html} tabIndex={-1} />
+          <details><summary>Version texte</summary><p>{preview.data.text}</p></details>
           <div className="admin-actions">
             {preview.data.count ? <button className="button button-primary" type="button" disabled={!info?.enabled || busy}
               onClick={() => send.mutate({ subject, body, revision: preview.data!.revision })}>

@@ -7,7 +7,7 @@ import { getGameService } from '../../game'
 import { preferences, setPreference } from '../../mail/preferences'
 import { startEmailWorker, verifiedAddress } from '../../mail/runtime'
 import { previewAnnouncement, queueAnnouncement } from '../../mail/outbox'
-import { emailText } from '../../mail/brevo'
+import { emailHtml, emailText } from '../../mail/template'
 
 const viewer = z.object({ viewerId: z.string().min(1) })
 function checkViewer(userId: string, viewerId: string) {
@@ -50,7 +50,9 @@ export const mailRouter = createTRPCRouter({
   }),
   preview: adminProcedure.input(message).mutation(async ({ input }) => {
     const audience = await previewAnnouncement(await database(), input)
-    return { ...audience, subject: input.subject, text: emailText({ ...input, kind: 'announcement' }, env.APP_URL, '[lien individuel]') }
+    const example = { ...input, kind: 'announcement' as const }
+    return { ...audience, subject: input.subject, html: emailHtml(example,env.APP_URL,'#'),
+      text: emailText(example, env.APP_URL, '[lien individuel]') }
   }),
   announce: adminProcedure.input(message.extend({ revision: z.string().length(64) })).mutation(async ({ input }) => {
     if (env.SCOLO_EMAILS_ENABLED !== 'true') throw new TRPCError({ code: 'FORBIDDEN', message: 'Les envois sont désactivés.' })

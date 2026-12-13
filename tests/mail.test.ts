@@ -9,6 +9,7 @@ import { migrateGameDatabase } from '../src/server/db/local-migrations'
 import { createGameService } from '../src/server/game/service'
 import { preferences, setPreference, unsubscribe } from '../src/server/mail/preferences'
 import { dispatchNext, previewAnnouncement, queueAnnouncement, type Delivery, type MailTransport } from '../src/server/mail/outbox'
+import { emailHtml, emailText } from '../src/server/mail/template'
 import { brevoSender } from '../src/server/mail/brevo'
 
 const start = Date.parse('2030-01-01T12:00:00Z')
@@ -70,7 +71,8 @@ test('one win per player sums winning tickets including starting pot, even on se
   assert.equal(f.sent.length,1)
   assert.equal(f.sent[0]!.kind,'win')
   assert.equal(f.sent[0]!.email,'alice@example.invalid')
-  assert.match(f.sent[0]!.body,/8 Zikak/)
+  assert.equal(f.sent[0]!.amount,8)
+  assert.match(emailHtml(f.sent[0]!,'https://scolo.marvinl.com','#'),/8 Zikak/)
   assert.equal((await f.rows())[0]!.status,'accepted')
 })
 
@@ -187,7 +189,7 @@ test('a different primary address never inherits consent, and ambiguous attempts
   assert.equal(await f.dispatch(),false)
 })
 
-test('Brevo receives one plain text message, personal unsubscribe headers and no credentials in the body', async () => {
+test('Brevo receives one HTML message, plain text fallback, personal unsubscribe headers and no credentials in the body', async () => {
   const config = { apiKey:'private-key',sender:'sender@example.invalid',origin:'https://scolo.marvinl.com' }
   const delivery: Delivery = { ...message, id:'unique', kind:'announcement', email:'user@example.invalid', subscriptionId:'subscription' }
   const sender = brevoSender(config, async (url, init) => {
@@ -196,7 +198,10 @@ test('Brevo receives one plain text message, personal unsubscribe headers and no
     const raw = String(init?.body)
     const data = JSON.parse(raw)
     assert.deepEqual(data.to,[{ email:delivery.email }])
-    assert.equal(data.htmlContent,undefined)
+    assert.match(data.htmlContent,/Me désinscrire/)
+    assert.match(data.htmlContent,/code=subscription/)
+    assert.match(data.htmlContent,/Le coutelas est disponible/)
+    assert.doesNotMatch(data.htmlContent,/<(script|img|iframe)\b/i)
     assert.equal(data.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click')
     assert.equal(data.headers['List-Unsubscribe'],'<https://scolo.marvinl.com/api/desinscription?code=subscription>')
     assert.match(data.textContent,/code=subscription/)
@@ -224,7 +229,7 @@ test('late refunded bets and losers receiving replay bonuses do not trigger wins
   await f.dispatch()
   assert.equal(await f.dispatch(),false)
   assert.deepEqual(f.sent.map(m => m.email),['winner@example.invalid'])
-  assert.match(f.sent[0]!.body,/9 Zikak/)
+  assert.equal(f.sent[0]!.amount,9)
 })
 
 test('a manual announcement takes precedence over a future reminder and does not double-send', async t => {
@@ -237,4 +242,19 @@ test('a manual announcement takes precedence over a future reminder and does not
   f.advance(day)
   await f.dispatch()
   assert.deepEqual(f.sent.map(m => m.kind),['announcement'])
+})
+
+test('HTML escapes all custom content and matches the plain text ticket and links', () => {
+  const origin = 'https://scolo.marvinl.com'
+  const html = emailHtml({ kind:'announcement',subject:'<script>test</script>',body:'<img src=x>\n& suite' },origin,'#')
+  assert.doesNotMatch(html,/<script|<img/)
+  assert.match(html,/&lt;img src=x&gt;<br>&amp; suite/)
+  const win = { kind:'win',...message,amount:12 } as const
+  const reminder = { kind:'reminder',...message,amount:10 } as const
+  for (const render of [emailHtml,emailText]) {
+    assert.match(render(win,origin,'#'),/12 Zikak/)
+    assert.match(render(win,origin,'#'),/#mes-paris/)
+    assert.match(render(reminder,origin,'#'),/10 Zikak/)
+    assert.match(render(reminder,origin,'#'),/#jeu/)
+  }
 })
