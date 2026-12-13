@@ -292,7 +292,7 @@ try {
   checked('Mise de 1 via le formulaire et confirmation UI : solde 2, engagement 1, un ticket actif.')
 
   await page.goto(`${baseUrl}/admin`)
-  await expect(page.getByRole('heading', { name: 'Cette page est réservée à Marvin.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cette page est réservée à Macojaune.' })).toBeVisible()
   expectDenied(await rpc(page, 'app.previewSettlement', {
     roundId: baseline.round.id, observedAt: new Date(), tool: 'sandale',
   }, 'POST'), 'FORBIDDEN')

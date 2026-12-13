@@ -34,7 +34,7 @@ de l’enregistrer dans Google.
 
 ## Points de suivi opérationnel
 
-- La page identifie Marvin (macojaune), avec le contact `hello@macojaune.com`.
+- La page identifie Macojaune, avec le contact `hello@macojaune.com`.
   Elle décrit l’exécution du service pour les paris et l’intérêt légitime pour
   la fiabilité, la prévention des abus et la résolution des contestations.
 - Durées de conservation du compte, des tickets, du journal comptable et des
