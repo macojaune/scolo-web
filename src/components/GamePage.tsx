@@ -14,7 +14,7 @@ import PredictionGame from '~/components/PredictionGame'
 import ZikakLabel from '~/components/ZikakLabel'
 import type { PublicGame } from '~/server/game/types'
 import { api } from '~/utils/api'
-import { BRAND_NAME } from '~/utils/brand'
+import { BRAND_NAME, PUBLIC_NAME } from '~/utils/brand'
 import { SOCIAL_DESCRIPTION, SOCIAL_TITLE } from '~/utils/social-preview'
 import { trackGameEvent } from '~/utils/analytics'
 import { rememberDraftForSignIn } from '~/utils/game-draft'
@@ -209,7 +209,7 @@ export default function GamePage() {
         <footer className="site-footer">
           <p className="footer-signature">
             Barricadé entre deux coups de digrain par{' '}
-            <a href="https://marvinl.com">MarvinL.com</a>
+            <a href="https://marvinl.com">{PUBLIC_NAME}</a>
           </p>
           <p className="footer-details">
             <span>Parie avec des points fictifs. Aucun argent réel.</span>

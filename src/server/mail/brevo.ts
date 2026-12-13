@@ -1,3 +1,4 @@
+import { BRAND_NAME, PUBLIC_NAME } from '../../utils/brand'
 import { emailHtml, emailText } from './template'
 import type { MailTransport } from './outbox'
 
@@ -11,7 +12,7 @@ export function brevoSender(config: BrevoConfig, request: typeof fetch = fetch):
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
       headers: { 'api-key': config.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        sender: { name: 'Marvin · BÈT a milpat', email: config.sender },
+        sender: { name: `${PUBLIC_NAME} · ${BRAND_NAME}`, email: config.sender },
         to: [{ email: delivery.email }],
         subject: delivery.subject,
         htmlContent: emailHtml(delivery, config.origin, url),

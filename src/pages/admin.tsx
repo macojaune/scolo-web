@@ -1,3 +1,4 @@
+import { PUBLIC_NAME } from '~/utils/brand'
 import EmailAnnouncements from '~/components/EmailAnnouncements'
 import { SignInButton, useAuth } from '@clerk/nextjs'
 import Head from 'next/head'
@@ -300,7 +301,7 @@ function AdminSession({ userId }: { userId: string }) {
   if (!allowed) {
     return (
       <section className="admin-panel" aria-labelledby="admin-denied-title">
-        <h2 id="admin-denied-title">Cette page est réservée à Marvin.</h2>
+        <h2 id="admin-denied-title">Cette page est réservée à {PUBLIC_NAME}.</h2>
         <p>
           Tu peux suivre les résultats et poser tes pronostics depuis le jeu.
         </p>

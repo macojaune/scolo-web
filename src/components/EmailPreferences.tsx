@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PUBLIC_NAME } from '~/utils/brand'
 import { api } from '~/utils/api'
 import styles from './Emails.module.css'
 
@@ -18,7 +19,7 @@ export default function EmailPreferences({ viewerId }: { viewerId: string }) {
           <input type="checkbox" checked={preferences.data.appearances} disabled={change.isPending}
             onChange={event => change.mutate({ viewerId, appearances:event.currentTarget.checked })} />
           <span><strong>Me prévenir à chaque apparition</strong>
-            <small>Un seul email de Marvin sur ton adresse principale avec la nouvelle manche, tes gains éventuels et les nouveaux jeux à tester.</small>
+            <small>Un seul email de {PUBLIC_NAME} sur ton adresse principale avec la nouvelle manche, tes gains éventuels et les nouveaux jeux à tester.</small>
           </span>
         </label>
       ) : preferences.isError ? (

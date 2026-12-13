@@ -1,3 +1,4 @@
+import { PUBLIC_NAME } from '../../utils/brand'
 import { leaderboardPath } from '../../game/arcade-links'
 import { subject, type AppearanceEmail } from './outbox'
 
@@ -33,7 +34,7 @@ export function emailText(message: AppearanceEmail, origin: string, unsubscribeU
   if (ticket) parts.push(`${ticket.label} ! Tu as reçu ${ticket.value} Zikak, mise comprise.`)
   parts.push(pot + ' À ton avis, quand est-ce que je le recroise ?', 'Choisir ma date → ' + play)
   if (message.game === 'coutelas') parts.push('Nouveau jeu · Le Coutelas', 'Jouer au Coutelas → ' + arcade, podium, 'Voir le classement → ' + board)
-  parts.push('À bientôt,\nMarvin', 'Points de jeu gratuits, sans argent réel.\n' + signature + '\nMe désinscrire → ' + unsubscribeUrl)
+  parts.push(`À bientôt,\n${PUBLIC_NAME}`, 'Points de jeu gratuits, sans argent réel.\n' + signature + '\nMe désinscrire → ' + unsubscribeUrl)
   return parts.join('\n\n')
 }
 
@@ -96,7 +97,7 @@ ${ticket ? receipt(ticket) : ''}
   <a class="action" href="${escape(play)}" style="display:inline-block;background:${yellow};border-radius:6px;padding:14px 22px;text-decoration:none;color:#000;font-size:16px;line-height:20px;font-weight:bold">Choisir ma date &nbsp; →</a>
 </td></tr>
 ${message.game === 'coutelas' ? newGame(origin,arcade,board) : ''}
-<tr><td style="padding:24px 0 22px;color:#fff;font-size:16px;line-height:22px">À bientôt,<br><strong>Marvin</strong></td></tr>
+<tr><td style="padding:24px 0 22px;color:#fff;font-size:16px;line-height:22px">À bientôt,<br><strong>${PUBLIC_NAME}</strong></td></tr>
 <tr><td style="border-top:1px solid #38342a;padding-top:18px;color:${muted};font-size:13px;line-height:1.6">
   Points de jeu gratuits, sans argent réel.<br>${signature}<br>
   <a href="${escape(unsubscribeUrl)}" style="color:${muted};text-decoration:underline">Me désinscrire de ces emails</a>
