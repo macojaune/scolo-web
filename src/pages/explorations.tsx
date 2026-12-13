@@ -4,7 +4,7 @@ import { getSocialPageProps, type SocialPageProps } from '~/server/social/previe
 
 export const getServerSideProps = getSocialPageProps
 
-// Keep the shared local preview URL on the direction Marvin selected.
+// Keep the shared local preview URL on the selected direction.
 export default function Explorations({ social }: SocialPageProps) {
   return <><SocialMetadata social={social} /><GamePage /></>
 }

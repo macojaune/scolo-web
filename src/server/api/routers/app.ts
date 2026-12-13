@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { clerkClient } from '@clerk/nextjs/server'
 import { adminProcedure, createTRPCRouter, protectedProcedure, publicProcedure } from '~/server/api/trpc'
 import { GameError, getGameService } from '~/server/game'
-import { notifyWinners } from '~/server/mail/runtime'
+import { notifySubscribers } from '~/server/mail/runtime'
 import { publishAppearanceIfEnabled } from '~/server/social/appearance-publication'
 import { flushPointSync, getPointSyncStatus } from '~/server/zikak/runtime'
 
@@ -61,7 +61,7 @@ export const appRouter = createTRPCRouter({
   retryPointSync: adminProcedure.mutation(() => handleGame(async () => { await getGameService(); return flushPointSync(true) })),
   settleRound: adminProcedure.input(settlementInput).mutation(({ input }) => handleGame(async () => {
     const result = await (await getGameService()).settleRound(input)
-    notifyWinners()
+    notifySubscribers()
     const publication = result.appearanceId ? await publishAppearanceIfEnabled(result.appearanceId) : undefined
     // The committed settlement is successful even when the remote sync is unavailable.
     const pointSync = await flushPointSync().catch(() => null)
