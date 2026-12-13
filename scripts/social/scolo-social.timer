@@ -1,0 +1,10 @@
+[Unit]
+Description=Scolo — relever les nouvelles manches chaque minute
+
+[Timer]
+OnStartupSec=20s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

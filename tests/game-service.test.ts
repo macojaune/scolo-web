@@ -42,6 +42,7 @@ test('public history preserves older years beyond one hundred encounters', async
   assert.deepEqual(game.history.map(appearance => appearance.id), encounters.map(encounter => encounter.id).reverse())
   assert.equal(game.history.at(-1)?.occurredAt, '2020-01-15T12:00:00.000Z')
   assert.equal(game.lastAppearance?.occurredAt, encounters.at(-1)!.occurredAt.toISOString())
+  assert.deepEqual((await service.getSocialRecaps(0)).events, [])
 })
 
 test('welcome bonus is persisted once, including concurrent sign-ins', async t => {
@@ -169,7 +170,12 @@ test('closest civil date wins irrespective of stake size, settlement is idempote
   assert.equal(preview.winningDistanceMs, 0)
   assert.equal(preview.entries.find(entry => entry.playerName === 'Alice')?.payout, 9)
   assert.equal((await service.getPlayerGame('alice')).balance, 2)
+  assert.deepEqual((await service.getSocialRecaps(0)).events, [])
   const [first, retry] = await Promise.all([service.settleRound(input), service.settleRound(input)])
+  assert.deepEqual((await service.getSocialRecaps(0)).events, [{
+    id: first.appearanceId, observedAt: input.observedAt.toISOString(), tool: 'coutelas',
+    winners: 1, payout: 9, startingPot: 5,
+  }])
   assert.deepEqual(first, retry)
   assert.equal((await service.getPlayerGame('alice')).balance, 11)
   assert.equal((await service.getPlayerGame('bob')).balance, 2)
@@ -238,6 +244,10 @@ test('all-refunded and empty rounds settle without inventing a winner', async t 
   assert.deepEqual(result.replayBonuses, [])
   time(START + 2 * HOUR)
   const empty = await service.settleRound({ roundId: result.nextRoundId!, observedAt: new Date(START + HOUR + 1), tool: 'capes' })
+  const events = (await service.getSocialRecaps(0)).events
+  assert.deepEqual(events.map(({ id, winners, payout, startingPot }) => [id, winners, payout, startingPot]),
+    [[result.appearanceId, 0, 0, 10], [empty.appearanceId, 0, 0, 15]])
+  assert.deepEqual((await service.getSocialRecaps(result.appearanceId!)).events, events.slice(1))
   assert.deepEqual(empty.entries, [])
   assert.equal(empty.pot, 0)
   assert.equal(empty.totalReplayBonus, 0)

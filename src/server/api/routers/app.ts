@@ -31,6 +31,8 @@ async function handleGame<T>(operation: () => Promise<T>): Promise<T> {
 
 export const appRouter = createTRPCRouter({
   game: publicProcedure.query(() => handleGame(async () => (await getGameService()).getPublicGame())),
+  socialRecaps: publicProcedure.input(z.object({ after: z.number().int().safe().nonnegative() }))
+    .query(({ input }) => handleGame(async () => (await getGameService()).getSocialRecaps(input.after))),
   join: protectedProcedure.input(viewerInput).mutation(({ ctx, input }) => handleGame(async () => {
     assertViewer(ctx.userId, input.viewerId)
     const user = await (await clerkClient()).users.getUser(ctx.userId)

@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "social:recap": "node --import tsx scripts/social/render.mjs",
     "buffer:check": "node --env-file=.env.local --import tsx scripts/check-buffer.ts"
   },
   "dependencies": {
