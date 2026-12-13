@@ -1,0 +1,12 @@
+[Unit]
+Description=Scolo — Reels Instagram et boîte de réception TikTok
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/scolo-social/current
+Environment=PLAYWRIGHT_BROWSERS_PATH=%h/.local/share/scolo-social/browsers
+ExecStart=/usr/bin/flock -n %t/scolo-social.lock ./node --import tsx scripts/social/worker.mjs --run
+UMask=0077
+TimeoutStartSec=10min
+NoNewPrivileges=yes

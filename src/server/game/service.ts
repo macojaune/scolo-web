@@ -177,6 +177,27 @@ export class GameService {
     })
   }
 
+  // The committed settlements are the durable event log. Historical additions
+  // have no settlement and can never trigger a social post.
+  async getSocialRecaps(after: number) {
+    const rows = await query(this.client, `
+      SELECT s.appearance_id, s.observed_at, s.tool, r.starting_pot,
+             COUNT(p.id) AS tickets, COALESCE(SUM(p.payout), 0) AS payout
+      FROM scolo_settlements s
+      JOIN scolo_rounds r ON r.id = s.next_round_id
+      LEFT JOIN scolo_predictions p ON p.round_id = s.round_id AND p.status = 'won'
+      WHERE s.appearance_id > ?
+      GROUP BY s.appearance_id
+      ORDER BY s.appearance_id LIMIT 20`, [after])
+    return {
+      environment: this.environment, isSimulated: this.environment !== 'prod', walletMode: this.walletMode,
+      events: rows.map(row => ({
+        id: Number(row.appearance_id), observedAt: iso(row.observed_at), tool: String(row.tool),
+        startingPot: Number(row.starting_pot), winners: Number(row.tickets), payout: Number(row.payout),
+      })),
+    }
+  }
+
   async getPlayerGame(userId: string): Promise<PlayerGame> {
     textInput(userId, 'Identité')
     return this.read(async transaction => {
