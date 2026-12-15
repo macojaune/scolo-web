@@ -1,6 +1,5 @@
-import { PUBLIC_NAME } from '~/utils/brand'
+import AdminAccess from '~/components/AdminAccess'
 import EmailAnnouncements from '~/components/EmailAnnouncements'
-import { SignInButton, useAuth } from '@clerk/nextjs'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
@@ -35,7 +34,6 @@ function roundRevision(round: Round) {
 }
 
 export default function AdminPage() {
-  const { isLoaded, isSignedIn, userId } = useAuth()
   const game = api.app.game.useQuery()
 
   return (
@@ -52,7 +50,10 @@ export default function AdminPage() {
       <main className="page-shell admin-page">
         <header className="admin-header">
           <Link href="/" className="button">
-            ← Retour au jeu
+            Retour au jeu
+          </Link>
+          <Link href="/admin/paris" className="button">
+            Suivi des paris
           </Link>
           <p className="admin-eyebrow">Le journal de BÈT a milpat</p>
           <h1>Une nouvelle rencontre ?</h1>
@@ -62,21 +63,7 @@ export default function AdminPage() {
           </p>
         </header>
 
-        {!isLoaded ? (
-          <p role="status">On vérifie ta connexion…</p>
-        ) : !isSignedIn ? (
-          <section className="admin-panel" aria-labelledby="admin-signin-title">
-            <h2 id="admin-signin-title">Connecte-toi pour continuer.</h2>
-            <p>Seul le compte administrateur peut déclarer une apparition.</p>
-            <SignInButton mode="redirect">
-              <button className="button button-primary" type="button">
-                Me connecter
-              </button>
-            </SignInButton>
-          </section>
-        ) : (
-          <AdminSession key={userId} userId={userId ?? ''} />
-        )}
+        <AdminAccess>{() => <AdminTools />}</AdminAccess>
       </main>
       <style jsx global>{`
         .admin-page {
@@ -248,24 +235,11 @@ export default function AdminPage() {
   )
 }
 
-function AdminSession({ userId }: { userId: string }) {
+function AdminTools() {
   const utils = api.useUtils()
   const [receipt, setReceipt] = useState<SettlementReceipt | null>(null)
   const [historyReceipt, setHistoryReceipt] = useState<HistoricalAppearance | null>(null)
-  const me = api.app.me.useQuery(
-    { viewerId: userId },
-    {
-      enabled: Boolean(userId),
-      retry: false,
-      refetchOnMount: 'always',
-    }
-  )
-  // A cached role from a previous account must never reveal this form.
-  const allowed = me.isFetchedAfterMount && me.data?.isAdmin === true
-  const game = api.app.game.useQuery(undefined, {
-    enabled: allowed,
-    refetchInterval: allowed ? 15000 : false,
-  })
+  const game = api.app.game.useQuery(undefined, { refetchInterval: 15000 })
 
   async function settled(result: SettlementReceipt) {
     setHistoryReceipt(null)
@@ -277,39 +251,6 @@ function AdminSession({ userId }: { userId: string }) {
     setReceipt(null)
     setHistoryReceipt(result)
     await utils.app.game.invalidate()
-  }
-
-  if (me.error) {
-    return (
-      <section className="admin-panel error-message" role="alert">
-        <p>{me.error.message}</p>
-        <button
-          className="button"
-          type="button"
-          onClick={() => void me.refetch()}
-        >
-          Réessayer
-        </button>
-      </section>
-    )
-  }
-
-  if (!me.isFetchedAfterMount || me.isPending) {
-    return <p role="status">On vérifie tes droits…</p>
-  }
-
-  if (!allowed) {
-    return (
-      <section className="admin-panel" aria-labelledby="admin-denied-title">
-        <h2 id="admin-denied-title">Cette page est réservée à {PUBLIC_NAME}.</h2>
-        <p>
-          Tu peux suivre les résultats et poser tes pronostics depuis le jeu.
-        </p>
-        <Link href="/" className="button button-primary">
-          Retourner jouer
-        </Link>
-      </section>
-    )
   }
 
   return (

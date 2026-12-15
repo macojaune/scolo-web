@@ -614,3 +614,65 @@ test('the starting pot migration funds the open round once and preserves bets an
     assert.deepEqual((await client.execute('SELECT * FROM scolo_wallet_entries ORDER BY id')).rows, ledger)
   }
 })
+
+test('admin history isolates players and separates payouts, late refunds, bonuses and active stakes', async t => {
+  const { service, roundId, time } = await fixture(t)
+  const alice = await service.ensurePlayer({ userId: 'clerk-alice', displayName: 'Alex' })
+  const bob = await service.ensurePlayer({ userId: 'clerk-bob', displayName: 'Alex' })
+  await service.ensurePlayer({ userId: 'spectator' })
+  const ticket = { roundId, predictedAt: new Date(START), idempotencyKey: 'secret-key', stake: 1 }
+  await service.placePrediction({ ...ticket, userId: 'clerk-alice' })
+  await service.placePrediction({ ...ticket, userId: 'clerk-bob', stake: 3, predictedAt: new Date(START + DAY) })
+  time(START + HOUR)
+  await service.placePrediction({ ...ticket, userId: 'clerk-alice', idempotencyKey: 'late', stake: 2 })
+  time(START + 2 * HOUR)
+  const result = await service.settleRound({ roundId, observedAt: new Date(START + HOUR), tool: 'sandale' })
+  assert.equal(result.totalReplayBonus, 2)
+  const next = result.nextRoundId!
+  assert.equal((await service.getBetHistory({ roundId: 'current' })).players.length, 0)
+  await service.placePrediction({ ...ticket, roundId: next, userId: 'clerk-alice', stake: 3 })
+  const history = await service.getBetHistory({ playerId: alice.id })
+  assert.deepEqual(history.totals, { bets: 4, active: 1, won: 1, staked: 9, winnings: 9, pending: 3, refunds: 2 })
+  assert.equal(history.rounds.length, 2)
+  assert.equal(history.players.length, 2)
+  assert.deepEqual(history.players[0], {
+    id: alice.id, name: 'Alex', latest: new Date(START + 2 * HOUR).toISOString(),
+    rounds: 2, bets: 3, active: 1, won: 1, lost: 0, refunded: 1,
+    staked: 6, winnings: 9, pending: 3, refunds: 2, net: 8,
+  })
+  assert.equal(history.players[1]?.id, bob.id)
+  assert.equal(history.players[1]?.net, -3)
+  assert.deepEqual(history.tickets.map(item => item.status), ['active', 'refunded', 'won'])
+  assert.doesNotMatch(JSON.stringify(history), /clerk-|secret-key|spectator/)
+  const past = await service.getBetHistory({ roundId, playerId: bob.id })
+  assert.equal(past.totals.staked, 6)
+  assert.equal(past.totals.pending, 0)
+  assert.deepEqual(past.tickets.map(item => item.status), ['lost'])
+  const open = await service.getBetHistory({ roundId: 'current', playerId: bob.id })
+  assert.equal(open.players.length, 1)
+  assert.equal(open.totals.staked, 3)
+  assert.equal(open.players[0]?.net, 0)
+  assert.deepEqual(open.tickets, [])
+  await assert.rejects(service.getBetHistory({ roundId: 'unknown' }), gameError('INVALID_INPUT'))
+})
+
+test('admin history pages tickets deterministically without truncating player totals', async t => {
+  const { service, roundId, time } = await fixture(t)
+  const player = await service.ensurePlayer({ userId: 'winner' })
+  await service.placePrediction({ userId: 'winner', roundId, predictedAt: new Date(START), stake: 3, idempotencyKey: 'first' })
+  await service.placePrediction({ userId: 'second', roundId, predictedAt: new Date(START + DAY), stake: 3, idempotencyKey: 'second' })
+  time(START + HOUR)
+  const { nextRoundId } = await service.settleRound({ roundId, observedAt: new Date(START + HOUR), tool: 'sandale' })
+  for (let i = 0; i < 9; i++) {
+    await service.placePrediction({ userId: 'winner', roundId: nextRoundId!, predictedAt: new Date(START), stake: 1, idempotencyKey: String(i) })
+  }
+  const input = { playerId: player.id, roundId: 'current' }
+  const first = await service.getBetHistory(input)
+  const last = await service.getBetHistory({ ...input, page: 2 })
+  assert.equal(first.pages, 2)
+  assert.equal(first.tickets.length, 8)
+  assert.equal(last.tickets.length, 1)
+  assert.equal(new Set([...first.tickets, ...last.tickets].map(item => item.id)).size, 9)
+  assert.deepEqual(first.totals, last.totals)
+  assert.equal(last.players[0]?.bets, 9)
+})

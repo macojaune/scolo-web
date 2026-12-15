@@ -198,6 +198,74 @@ export class GameService {
     }
   }
 
+  async getBetHistory({ roundId, playerId, page = 1 }: {
+    /** Omit for all rounds. "current" follows the open round across settlements. */
+    roundId?: string
+    playerId?: string
+    page?: number
+  }) {
+    return this.read(async transaction => {
+      const rounds = (await query(transaction, `
+        SELECT r.id, r.opened_at, r.status, r.starting_pot, s.observed_at, s.starting_pot_distributed
+        FROM scolo_rounds r LEFT JOIN scolo_settlements s ON s.round_id = r.id
+        ORDER BY r.opened_at DESC, r.id DESC`)).map(row => ({
+        id: String(row.id), openedAt: iso(row.opened_at), open: row.status === 'open',
+        observedAt: row.observed_at === null ? null : iso(row.observed_at),
+        startingPot: Number(row.starting_pot), distributed: Number(row.starting_pot_distributed),
+      }))
+      const selected = rounds.find(round => roundId === 'current' ? round.open : round.id === roundId)
+      if (roundId && !selected) throw new GameError('INVALID_INPUT', 'Manche introuvable.')
+      const filter = selected ? 'WHERE b.round_id = ?' : ''
+      const args = selected ? [selected.id] : []
+
+      // Refunded tickets also carry a payout. Only wins count as winnings.
+      const rows = await query(transaction, `
+        SELECT p.id, p.display_name, MAX(b.created_at) AS latest, COUNT(*) AS bets,
+               COUNT(DISTINCT b.round_id) AS rounds, SUM(b.stake) AS staked,
+               SUM(b.status = 'won') AS won, SUM(b.status = 'lost') AS lost,
+               SUM(b.status = 'active') AS active, SUM(b.status = 'refunded') AS refunded,
+               SUM(CASE WHEN b.status = 'active' THEN b.stake ELSE 0 END) AS pending,
+               SUM(CASE WHEN b.status = 'won' THEN b.payout ELSE 0 END) AS winnings,
+               SUM(CASE WHEN b.status = 'refunded' THEN b.payout ELSE 0 END) AS refunds
+        FROM scolo_predictions b JOIN scolo_players p ON p.id = b.player_id
+        ${filter}
+        GROUP BY p.id ORDER BY latest DESC, p.id`, args)
+      const players = rows.map(row => {
+        const staked = Number(row.staked)
+        const pending = Number(row.pending)
+        const winnings = Number(row.winnings)
+        const refunds = Number(row.refunds)
+        return {
+          id: String(row.id), name: String(row.display_name), latest: iso(row.latest),
+          bets: Number(row.bets), rounds: Number(row.rounds), won: Number(row.won),
+          lost: Number(row.lost), active: Number(row.active), refunded: Number(row.refunded),
+          staked, pending, winnings, refunds, net: winnings - (staked - pending - refunds),
+        }
+      })
+      const totals = {
+        bets: safeTotal(players.map(player => player.bets)),
+        staked: safeTotal(players.map(player => player.staked)),
+        winnings: safeTotal(players.map(player => player.winnings)),
+        pending: safeTotal(players.map(player => player.pending)),
+        refunds: safeTotal(players.map(player => player.refunds)),
+        active: safeTotal(players.map(player => player.active)),
+        won: safeTotal(players.map(player => player.won)),
+      }
+
+      const player = players.find(item => item.id === playerId)
+      const pageSize = 8
+      const pages = Math.ceil((player?.bets ?? 0) / pageSize)
+      const currentPage = Math.min(page, pages)
+      const tickets = player ? (await query(transaction, `
+        SELECT b.id, b.round_id, b.predicted_at, b.created_at, b.stake, b.status, b.payout
+        FROM scolo_predictions b ${filter} ${selected ? 'AND' : 'WHERE'} b.player_id = ?
+        ORDER BY b.created_at DESC, b.id DESC LIMIT ? OFFSET ?`,
+      [...args, player.id, pageSize, (currentPage - 1) * pageSize])).map(prediction) : []
+
+      return { environment: this.environment, roundId, rounds, players, totals, tickets, page: currentPage, pages }
+    })
+  }
+
   async getPlayerGame(userId: string): Promise<PlayerGame> {
     textInput(userId, 'Identité')
     return this.read(async transaction => {
