@@ -55,6 +55,14 @@ export const appRouter = createTRPCRouter({
     assertViewer(ctx.userId, input.viewerId)
     return (await getGameService()).placePrediction({ ...input, userId: ctx.userId })
   })),
+  betHistory: adminProcedure.input(viewerInput.extend({
+    roundId: z.string().min(1).max(200).optional(),
+    playerId: z.string().min(1).max(200).optional(),
+    page: z.number().int().positive().safe().optional(),
+  })).query(({ ctx, input }) => handleGame(async () => {
+    assertViewer(ctx.userId, input.viewerId)
+    return (await getGameService()).getBetHistory(input)
+  })),
   addHistoricalAppearance: adminProcedure.input(settlementInput.omit({ roundId: true }).extend({
     idempotencyKey: z.string().min(8).max(128),
   })).mutation(({ ctx, input }) => handleGame(async () => (await getGameService()).addHistoricalAppearance({ ...input, actorUserId: ctx.userId }))),
