@@ -6,15 +6,15 @@ Prototype LOCAL de BÈT a milpat. Dans l'accueil, cliquer sur la sandale de la d
 
 ## Essayer
 
-Préparer les variables locales habituelles du projet : SQLite de test, Clerk Development, `SCOLO_ENVIRONMENT=local`, `APP_URL=http://localhost:3104`, tweets et synchronisation Zikak désactivés. Puis :
+Préparer les variables locales habituelles du projet : SQLite de test, Clerk Development, `SCOLO_ENVIRONMENT=local`, `APP_URL=http://localhost:3092`, tweets et synchronisation Zikak désactivés. Puis :
 
 ```sh
 corepack pnpm db:local
 corepack pnpm db:seed
-corepack pnpm dev:sandale
+corepack pnpm dev
 ```
 
-Ouvrir <http://localhost:3104/#run> et cliquer sur l'image de la sandale. Le seed existant fournit trois apparitions fictives, dont la plus récente à la sandale, trois joueurs de démonstration et trois pronostics. Il exige SQLite, refuse une base contenant déjà des données et ne remplace rien lors d'une nouvelle exécution. Ces données de test ne doivent pas être copiées vers une base réelle.
+Ouvrir <http://localhost:3092/?jeu=sandale> ou cliquer sur « Rejouer à la sandale ». Le seed fournit trois apparitions fictives, dont la plus récente au coutelas, trois joueurs de démonstration, trois pronostics et six records fictifs. Il exige SQLite, refuse une base contenant déjà des données et ne remplace rien lors d'une nouvelle exécution. Ces données de test ne doivent pas être copiées vers une base réelle.
 
 ## Jeu
 
@@ -40,7 +40,7 @@ La vue privée conserve tous les records et ajoute la partie courante pour calcu
 
 Le serveur crée la partie et sa seed. À la défaite, il rejoue les coups pour calculer lui-même la durée et les écrasements ; le temps ne peut pas dépasser le temps réel depuis le départ. Il refuse les coups impossibles, la récupération contournée et les résultats modifiés. Cela limite les scores inventés ; ce prototype ne prétend pas empêcher les bots qui reproduisent des actions valides.
 
-Avant d’inviter à la connexion, le résultat est enregistré dans `scolo_arcade_runs`. Un journal local conserve les envois sans réponse sous `scolo:sandale-pending:v3` ; un reçu confirmé remplace les coups une fois durable. Un cookie HttpOnly et SameSite=Lax permet de retrouver le meilleur résultat à attribuer ; un second cookie `scolo_arcade_latest` conserve la dernière partie pour son affichage, même si elle est moins bonne. Cela permet de retrouver le résultat après une redirection OAuth ou un rechargement, y compris sans ce journal JavaScript. La connexion s’ouvre avec Clerk au-dessus de la page ; son éventuel retour redirige vers `/#run`. La modale retrouve la partie et l’associe automatiquement à l’identité vérifiée côté serveur. Les erreurs gardent une action de reprise, et les retries sont idempotents. Le reçu reste récupérable même si la réponse à l’enregistrement sur le compte n’arrive pas.
+Avant d’inviter à la connexion, le résultat est enregistré dans `scolo_arcade_runs`. Un journal local conserve les envois sans réponse sous `scolo:sandale-pending:v3` ; un reçu confirmé remplace les coups une fois durable. Un cookie HttpOnly et SameSite=Lax permet de retrouver le meilleur résultat à attribuer ; un second cookie `scolo_arcade_latest` conserve la dernière partie pour son affichage, même si elle est moins bonne. Cela permet de retrouver le résultat après une redirection OAuth ou un rechargement, y compris sans ce journal JavaScript. La connexion s’ouvre avec Clerk au-dessus de la page ; son éventuel retour redirige vers `/?jeu=sandale#score`. La modale retrouve la partie et l’associe automatiquement à l’identité vérifiée côté serveur. Les erreurs gardent une action de reprise, et les retries sont idempotents. Le reçu reste récupérable même si la réponse à l’enregistrement sur le compte n’arrive pas.
 
 Une partie commencée avec un compte ne peut pas être attribuée à un autre. Pour une partie anonyme, la première attribution est définitive et transactionnelle. Le serveur ne fait confiance ni à un identifiant de joueur ni à un pseudo fournis par le navigateur. Les mutations exigent l’Origin et le Host exacts, et les lectures personnalisées vérifient le viewer pour éviter une confusion de cache après un changement de compte. Les cookies restent en HTTP uniquement sur ce prototype localhost, qui refuse DEV/PROD.
 

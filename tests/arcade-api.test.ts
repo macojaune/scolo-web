@@ -19,6 +19,10 @@ Object.assign(process.env, {
 const { arcadeRouter } = await import('../src/server/api/routers/arcade')
 const { getDatabaseClient } = await import('../src/server/db')
 const { env } = await import('../src/env.js')
+const { migrateLocalDatabase } = await import('../src/server/db/local-migrations')
+await migrateLocalDatabase(getDatabaseClient(env))
+await getDatabaseClient(env).execute(`INSERT INTO "scolo-data" (tool, created_at) VALUES
+  ('sandale', unixepoch('2026-11-03')), ('coutelas', unixepoch('2026-12-13'))`)
 const request = (origin = 'http://localhost:3092') => ({ headers: { host: 'localhost:3092', origin, 'sec-fetch-site': 'same-origin' }, cookies: {} }) as unknown as NextApiRequest
 const code = (expected: string) => (error: unknown) => error instanceof TRPCError && error.code === expected
 after(async () => { getDatabaseClient(env).close(); await rm(directory, { recursive: true, force: true }) })

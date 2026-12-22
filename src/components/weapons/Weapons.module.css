@@ -4,6 +4,7 @@
 .trigger:hover img { transform:rotate(-6deg); }
 .trigger:focus-visible { outline:3px solid #facc15; outline-offset:2px; }
 .dialog { width:min(420px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); margin:auto; padding:0; background:#141414; color:#fff; border:1px solid #38342a; border-radius:12px; overflow-y:auto; scrollbar-color:#facc15 #141414; }
+.back { min-height:44px; margin:4px 16px -8px; padding:0; border:0; background:none; color:#facc15; font-size:14px; text-decoration:underline; text-underline-offset:3px; }
 .dialog::backdrop { background:#000c; }
 .game { --yellow:#facc15; padding:16px; font-family:Geist,sans-serif; }
 .game ::selection { color:#000; background:var(--yellow); }

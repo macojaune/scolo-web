@@ -1,6 +1,33 @@
-# Digrain et coutelas
+# Mini-jeux et rencontres
 
-Les deux jeux sont livrés ensemble. Un clic sur l'arme de la dernière rencontre lance son mini-jeu. La sandale conserve son comportement. CAPES reste une image.
+L’accueil montre la dernière rencontre. Un clic sur son arme lance le jeu, si elle en a un. CAPES reste une image. Les liens « Rejouer » donnent accès aux jeux précédents. Les URL `/?jeu=sandale` et `/?jeu=coutelas` ouvrent directement le jeu et permettent de revenir à l’arme du moment. Le retour après connexion rouvre le résultat du jeu choisi.
+
+Le serveur vérifie pour chaque accès une rencontre entre `SCOLO_CAMPAIGN_START` (par défaut `2026-10-28T00:00:00-04:00` inclus) et maintenant. Une rencontre antérieure seule ne débloque ni jeu, ni score, ni classement, ni image de partage. Les dates et les intervalles historiques restent visibles sans nommer les jeux verrouillés. Les anciens liens numériques ne redirigent que si le jeu est disponible.
+
+## Maison Scolo sur Maco’misyon
+
+`MACOMISYON_HOUSE_URL` est une URL HTTPS complète, optionnelle, lue à l’exécution côté serveur. Sans valeur, le lien du pied de page est absent. Sur DEV, utiliser `https://dev.macojaune.com/macomisyon?lieu=scolo`. Attendre la publication de la carte avant de configurer la cible PROD.
+
+`GET /api/macomisyon/house` est public et mis en cache 10 secondes. Les autres méthodes renvoient 405. Les URL absolues viennent de `APP_URL`. Exemple fictif avec un seul jeu débloqué.
+
+```json
+{
+  "lastEncounterAt": "2026-11-03T17:43:00.000Z",
+  "session": { "startedAt": "2026-11-03T18:00:00.000Z", "status": "open", "participants": 2 },
+  "pot": 12,
+  "games": [{
+    "id": "sandale",
+    "playUrl": "https://dev-scolo.marvinl.com/?jeu=sandale",
+    "rankingUrl": "https://dev-scolo.marvinl.com/?classement=sandale",
+    "top": [{ "rank": 1, "name": "Lili · démo", "score": "00:08.4" }]
+  }]
+}
+```
+
+- `lastEncounterAt` couvre toutes les armes, même sans mini-jeu. Les dates futures et absentes sont ignorées.
+- La manche ouverte fournit son début, le nombre de parieurs distincts et la somme des mises actives. La cagnotte de départ conditionnelle est séparée sur le site et exclue de `pot`. Sans manche ouverte ou en cas de panne des paris, `session` et `pot` valent `null`. Une manche ouverte sans mise donne deux zéros mesurés.
+- Chaque classement contient jusqu’à trois records de la version courante avec le format du jeu. Si sa lecture échoue, `top` reste vide et les liens restent disponibles. Sans historique fiable, `games` est vide. Une date inconnue vaut `null`.
+- `GET /api/macomisyon/encounters` reste le flux historique existant. Il peut inclure une date antérieure à la campagne. Seule la liste `games` de la maison indique les jeux accessibles.
 
 ## Jeux
 
@@ -8,7 +35,7 @@ Les deux jeux sont livrés ensemble. Un clic sur l'arme de la dernière rencontr
 - Au coutelas, la flèche balaie le terrain de gauche à droite puis revient. Un premier appui bloque la direction. La puissance monte puis redescend. Un deuxième appui la bloque et lance le coutelas. Après le premier appui, un décompte laisse 6 secondes à 0 point, 4,5 secondes à 1 500 et 3 secondes à partir de 3 000. À son expiration, le coutelas part à la puissance du moment. La pause suspend le décompte. Un viseur et des pointillés indiquent le point de chute pendant les deux premiers lancers de la partie. Dès le troisième, le joueur estime la distance avec la jauge de puissance. Le joueur peut cliquer ou toucher directement le terrain, ou utiliser le clavier. Seul un atterrissage dans le cercle du scolo compte. Chaque cible touchée accélère le balayage et la variation de puissance. Les impacts ratés restent visibles sur le terrain jusqu'au changement de cible. Une réussite rapporte 300, 200 ou 100 points au premier, deuxième ou troisième essai. Trois échecs sur la même cible ou trois minutes terminent la partie. Le terrain affiche « Perdu » et le score pendant deux secondes, puis le classement s’ouvre automatiquement. Le classement trie les points, puis la durée croissante.
 - Les jeux se mettent en pause quand l'onglet devient invisible ou perd le focus. Échap met une partie en pause, puis ferme la modale au deuxième appui.
 
-Chaque jeu utilise la même chaîne de sauvegarde, reprise après connexion, classement et partage que la sandale, avec des cookies et files d'attente distincts. Le paramètre public `classement` porte le nom du jeu, par exemple `?classement=sandale` et `?classement=coutelas`. Les anciens liens numériques redirigent vers les adresses nommées. Les onglets Coutelas et Sandale donnent accès aux deux classements. Depuis une partie de coutelas, l’onglet Sandale présente les temps enregistrés en lecture seule. Revenir sur Coutelas permet de retrouver le résultat de la partie et de rejouer. La consultation des records reste publique et ne crédite rien.
+Chaque jeu utilise la même chaîne de sauvegarde, reprise après connexion, classement et partage que la sandale, avec des cookies et files d'attente distincts. Le paramètre public `classement` porte le nom du jeu, par exemple `?classement=sandale` et `?classement=coutelas`. Les onglets sont limités aux jeux débloqués. Depuis une partie de coutelas, l’onglet Sandale présente les temps enregistrés en lecture seule. Revenir sur Coutelas permet de retrouver le résultat de la partie et de rejouer. La consultation des records reste publique et ne crédite rien.
 
 ## Intégrité et gains
 

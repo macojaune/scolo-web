@@ -18,13 +18,22 @@ async function checkPublicTab(dialog: Locator, game: 'Coutelas' | 'Sandale') {
   const shareLink = await dialog.getByRole('link', { name: 'X / Twitter' }).getAttribute('href')
   assert.ok(shareLink)
   const destination = new URL(shareLink).searchParams.get('url')
-  assert.equal(destination, `https://scolo.marvinl.com/?classement=${game.toLowerCase()}`)
+  assert.equal(destination, `${target.origin}/?classement=${game.toLowerCase()}`)
   await share.click()
 }
 
 try {
  for (const viewport of [{width:1440,height:1100},{width:390,height:844}]) for (const game of ['digrain','coutelas']) {
 
+  if (game === 'digrain') {
+    const response = await fetch(new URL('/?jeu=digrain', target))
+    if (response.status === 404) {
+      assert.equal((await fetch(new URL('/?classement=digrain', target))).status, 404)
+      results.push({ game, viewport, locked: true })
+      continue
+    }
+    assert.equal(response.status, 200)
+  }
   const touch = viewport.width < 500
   const page = await browser.newPage({ viewport, hasTouch: touch })
   const errors: string[] = []; page.on('pageerror',error=>errors.push(error.message))

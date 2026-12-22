@@ -1,7 +1,7 @@
 import type { ArcadeGame } from '~/game/weapons/catalog'
 import { useEffect, useId, useRef, useState } from 'react'
-import { leaderboardPath } from '~/game/arcade-links'
-import { GAME_SHARE_URL, shareLinks, type ShareBoard } from '~/game/sandale/sharing'
+import { leaderboardPath, playPath } from '~/game/arcade-links'
+import { shareLinks, type ShareBoard } from '~/game/sandale/sharing'
 import styles from './SandaleLeaderboard.module.css'
 
 export default function LeaderboardShare({ board, records = false, game = 'sandale' }: { game?: ArcadeGame; board?: ShareBoard; records?: boolean }) {
@@ -11,7 +11,7 @@ export default function LeaderboardShare({ board, records = false, game = 'sanda
   const [image, setImage] = useState<{ file: File; url: string; canShare: boolean } | null>(null)
   const optionsId = useId()
   const storyRequest = useRef<AbortController | null>(null)
-  const shareUrl = game === 'sandale' && !records ? GAME_SHARE_URL : `${GAME_SHARE_URL}${leaderboardPath(game)}`
+  const shareUrl = new URL(records ? leaderboardPath(game) : playPath(game), window.location.origin).href
   const links = shareLinks(board, shareUrl, game)
   useEffect(() => () => { if (image) URL.revokeObjectURL(image.url) }, [image])
   useEffect(() => () => storyRequest.current?.abort(), [])

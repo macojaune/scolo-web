@@ -3,6 +3,7 @@ import React from 'react'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ImageResponse } from 'next/og'
+import { readWeaponImage } from './artwork'
 import type { ShareBoard } from '../../game/sandale/sharing'
 import { gameScore, gameLabel, type ArcadeGame } from '../../game/weapons/catalog'
 
@@ -20,7 +21,7 @@ function loadAssets() {
 /** Server-derived leaderboard only. No query-string name, rank, or score is trusted. */
 export async function renderArcadeStory(board: ShareBoard, current?: { elapsedMs: number; crushed: number; points?: number }, preview = true, game: ArcadeGame = 'sandale') {
   const { fonts, sandal } = await loadAssets()
-  const weapon = game === 'sandale' ? sandal : `data:image/png;base64,${(await readFile(join(process.cwd(), `public/${game}.png`))).toString('base64')}`
+  const weapon = game === 'sandale' ? sandal : `data:image/png;base64,${(await readWeaponImage(game)).toString('base64')}`
   const score = board.me ?? current
   const response = new ImageResponse(<div style={{ display: 'flex', flexDirection: 'column', width: STORY_WIDTH, height: STORY_HEIGHT, padding: '170px 80px 190px', background: '#000', color: '#fff', fontFamily: 'Geist' }}>
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 17 }}><span style={{ fontSize: 82, fontWeight: 700, letterSpacing: -3 }}>BÈT</span><span style={{ color: yellow, fontSize: 32, fontWeight: 700 }}>a milpat</span></div>

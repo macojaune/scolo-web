@@ -2,7 +2,6 @@ import { weaponRulesVersion, type ArcadeGame } from '../weapons/catalog'
 import { finishInput, type FinishedRun } from './protocol'
 
 export const SCORE_QUEUE_EVENT = 'scolo:sandale-score-queue'
-export const AUTH_RETURN_KEY = 'scolo:sandale-auth-return:v3'
 const KEY = 'scolo:sandale-pending:v3'
 export type PendingScore = { token: string; id?: string; submission?: FinishedRun }
 const fallbacks = new Map<ArcadeGame, PendingScore[]>()

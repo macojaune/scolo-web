@@ -4,6 +4,7 @@ import { applicationEnvironment } from '~/config.js'
 import { env } from '~/env'
 import { getAuth } from '@clerk/nextjs/server'
 import { assertLocalRequest } from '~/server/auth'
+import { ArcadeError } from '~/server/arcade/service'
 import { getArcadeService } from '~/server/arcade/runtime'
 import { renderArcadeStory } from '~/server/arcade/story-image'
 
@@ -13,9 +14,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!['GET', 'HEAD'].includes(req.method ?? '')) { res.setHeader('Allow', 'GET, HEAD'); return res.status(405).end() }
   try {
     assertLocalRequest(req)
-    const { userId } = getAuth(req)
-    const game = gameInput.parse(req.query.game ?? 'sandale')
+    const game = gameInput.safeParse(req.query.game ?? 'sandale').data
+    if (!game) return res.status(404).end()
     const service = await getArcadeService(game)
+    const { userId } = getAuth(req)
     const suffix = game === 'sandale' ? '' : `_${game}`
     const records = req.query.view === 'records'
     const [board, current] = await Promise.all([service.standings(userId, records ? undefined : req.cookies[`scolo_arcade_latest${suffix}`] ?? req.cookies[`scolo_arcade_pending${suffix}`], 0), records ? null : service.pending(req.cookies[`scolo_arcade_pending${suffix}`], userId)])
@@ -24,5 +26,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === 'HEAD') return res.status(200).end()
     const bytes = await renderArcadeStory(board, current && !current.otherAccount ? current : undefined, applicationEnvironment(env) !== 'prod', game)
     return res.status(200).send(bytes)
-  } catch { return res.status(503).json({ error: 'L’image est indisponible. Réessaie dans un instant.' }) }
+  } catch (error) {
+    if (error instanceof ArcadeError && error.code === 'NOT_FOUND') return res.status(404).end()
+    return res.status(503).json({ error: 'L’image est indisponible. Réessaie dans un instant.' })
+  }
 }

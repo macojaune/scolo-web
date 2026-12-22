@@ -1,3 +1,5 @@
+import type { ArcadeGame } from '../../game/weapons/catalog'
+
 export type WalletMode = 'local' | 'scolo'
 export type ApplicationEnvironment = 'local' | 'dev' | 'prod'
 export type PredictionStatus = 'active' | 'won' | 'lost' | 'refunded'
@@ -74,6 +76,7 @@ export interface SettlementResult {
   appearanceId?: number
 }
 export interface PublicGame {
+  games: ArcadeGame[]
   environment?: ApplicationEnvironment
   walletMode: WalletMode
   isSimulated: boolean
