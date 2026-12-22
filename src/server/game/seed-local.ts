@@ -1,6 +1,7 @@
 import type { Client } from '@libsql/client'
 import { randomUUID } from 'node:crypto'
 import { createGameService } from './service'
+import { seedArcadeRecords } from './seed-replay'
 
 /** Explicit development fixtures. Never seeds a nonempty store or global Zikak. */
 export async function seedLocalDemo(client: Client, now = new Date()) {
@@ -10,17 +11,19 @@ export async function seedLocalDemo(client: Client, now = new Date()) {
   try {
     const existing = await transaction.execute("SELECT value FROM scolo_local_meta WHERE key = 'demo-seed-v1'")
     if (existing.rows.length) { await transaction.commit(); return { status: 'already-seeded' as const } }
-    const count = await transaction.execute('SELECT (SELECT COUNT(*) FROM scolo_players) + (SELECT COUNT(*) FROM scolo_predictions) + (SELECT COUNT(*) FROM "scolo-data") AS count')
+    const count = await transaction.execute('SELECT (SELECT COUNT(*) FROM scolo_players) + (SELECT COUNT(*) FROM scolo_predictions) + (SELECT COUNT(*) FROM "scolo-data") + (SELECT COUNT(*) FROM scolo_arcade_runs) AS count')
     if (Number(count.rows[0]!.count) > 0) { await transaction.commit(); return { status: 'not-empty' as const } }
 
     const minute = Math.floor(now.getTime() / 60_000) * 60_000
     const day = 86_400_000
     const round = (await transaction.execute("SELECT id FROM scolo_rounds WHERE status = 'open'")).rows[0]!
     const roundId = String(round.id)
-    await transaction.execute({ sql: 'UPDATE scolo_rounds SET opened_at = ? WHERE id = ?', args: [minute - 9 * day, roundId] })
-    for (const [offset, tool] of [[9, 'sandale'], [22, 'digrain'], [31, 'coutelas']] as const) {
-      await transaction.execute({ sql: 'INSERT INTO "scolo-data" (created_at, tool) VALUES (?, ?)', args: [Math.floor((minute - offset * day) / 1000), tool] })
+    const coutelas = Date.parse('2026-12-13T09:08:00Z')
+    await transaction.execute({ sql: 'UPDATE scolo_rounds SET opened_at = ? WHERE id = ?', args: [coutelas, roundId] })
+    for (const [at, tool] of [[Date.parse('2025-12-09T02:41:48Z'), 'digrain'], [Date.parse('2026-11-03T17:43:00Z'), 'sandale'], [coutelas, 'coutelas']] as const) {
+      await transaction.execute({ sql: 'INSERT INTO "scolo-data" (created_at, tool) VALUES (?, ?)', args: [at / 1000, tool] })
     }
+    await seedArcadeRecords(transaction, minute)
     const samples = [
       { name: 'Ti Jo · démo', balance: 80, stake: 30, predictedAt: minute + day },
       { name: 'Maëva · démo', balance: 70, stake: 20, predictedAt: minute + 2 * day },

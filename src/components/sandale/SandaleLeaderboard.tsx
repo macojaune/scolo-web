@@ -3,7 +3,7 @@ import { useAuth, useClerk } from '@clerk/nextjs'
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { CompletedWeaponScore } from '~/game/sandale/protocol'
-import { AUTH_RETURN_KEY } from '~/game/sandale/pending-scores'
+import { playPath } from '~/game/arcade-links'
 import { api } from '~/utils/api'
 import type { useScoreRecovery } from './useScoreRecovery'
 import LeaderboardShare from './LeaderboardShare'
@@ -12,14 +12,14 @@ import styles from './SandaleLeaderboard.module.css'
 const LeaderboardTabs = lazy(() => import('./LeaderboardTabs').then(module => ({ default: module.LeaderboardTabs })))
 
 type Bonus = { key: string; amount: number; total: number; viewerId: string }
-type Props = { game?: ArcadeGame; open: boolean; onClose: () => void } & (
-  | { view: 'records'; onRecordsGameChange: (game: 'coutelas' | 'sandale') => void; scores?: never; onReplay?: never; finished?: never }
+type Props = { games: ArcadeGame[]; game?: ArcadeGame; open: boolean; onClose: () => void } & (
+  | { view: 'records'; onRecordsGameChange: (game: ArcadeGame) => void; scores?: never; onReplay?: never; finished?: never }
   | { view?: 'session'; scores: ReturnType<typeof useScoreRecovery>; onReplay: () => void; finished?: CompletedWeaponScore }
 )
 export default function SandaleLeaderboard(props: Props) {
   const { open, onClose, game: initialGame = 'sandale' } = props
-  const [sessionTab, setSessionTab] = useState<'coutelas' | 'sandale' | null>(null)
-  const game = props.view === 'records' ? initialGame : sessionTab ?? initialGame
+  const [sessionTab, setSessionTab] = useState<ArcadeGame | null>(null)
+  const game = props.view === 'records' || !sessionTab || !props.games.includes(sessionTab) ? initialGame : sessionTab
   const records = props.view === 'records' || game !== initialGame
   const view = records ? 'records' : 'session'
   const scores = records ? undefined : props.scores
@@ -87,7 +87,7 @@ export default function SandaleLeaderboard(props: Props) {
   const current = board?.me ?? finished ?? (records ? null : scores?.pending.data ?? scores?.saved)
   const visibleBonus = !records && toast?.viewerId === viewerId ? toast : null
 
-  function selectGame(next: 'coutelas' | 'sandale') {
+  function selectGame(next: ArcadeGame) {
     if (next === game) return
     setOffset(undefined)
     if (props.view === 'records') props.onRecordsGameChange(next)
@@ -95,10 +95,10 @@ export default function SandaleLeaderboard(props: Props) {
   }
 
   function signIn() {
-    try { localStorage.setItem(AUTH_RETURN_KEY, 'true') } catch { /* Durable receipt survives OAuth. */ }
+    const returnUrl = `${playPath(game)}#score`
     dialog.current?.close()
     onClose()
-    clerk.openSignIn({ forceRedirectUrl: '/#run', signUpForceRedirectUrl: '/#run' })
+    clerk.openSignIn({ forceRedirectUrl: returnUrl, signUpForceRedirectUrl: returnUrl })
   }
 
   const content = <>
@@ -143,7 +143,7 @@ export default function SandaleLeaderboard(props: Props) {
       if (event.currentTarget.open) return
       setOffset(undefined)
       setSessionTab(null)
-      if (props.view !== 'records') onClose()
+      if (open && props.view !== 'records') onClose()
     }}
     onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -155,8 +155,8 @@ export default function SandaleLeaderboard(props: Props) {
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
       </button>
     </header>
-    {open && (game === 'digrain' ? content : <Suspense fallback={content}>
-      <LeaderboardTabs value={game} onValueChange={selectGame}>{content}</LeaderboardTabs>
+    {open && (props.games.length < 2 ? content : <Suspense fallback={content}>
+      <LeaderboardTabs games={props.games} value={game} onValueChange={selectGame}>{content}</LeaderboardTabs>
     </Suspense>)}
   </dialog>
 }

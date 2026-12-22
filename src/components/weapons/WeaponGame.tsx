@@ -137,7 +137,7 @@ export default function WeaponGame({ game, autoStart, onClose, onLeaderboard }: 
           {frame.targets.map(bug => <svg key={bug.id} x={bug.x - 22} y={bug.y - 13} width="44" height="26" viewBox="0 0 160 56"><ScoloSprite variant={bug.id % 5} /></svg>)}
           {frame.shots.map((shot, i) => <path key={i} d={`M${shot.x} ${shot.y}v12`} stroke="#facc15" strokeWidth="4" strokeLinecap="round" />)}
           <path d="M0 350H320" stroke="#facc15" opacity=".35" strokeDasharray="4 5" />
-          <image href="/digrain.png" x={frame.x - 16} y="352" width="32" height="46" />
+          <image href="/api/arcade-image?game=digrain" x={frame.x - 16} y="352" width="32" height="46" />
         </>}
       </svg>
       {showLoss && <div className={`${styles.curtain} ${styles.loss}`} data-testid="coutelas-result">

@@ -11,6 +11,10 @@ export const env = createEnv({
     SCOLO_ENVIRONMENT: z.enum(['local', 'dev', 'prod']).optional(),
     SCOLO_ADMIN_USER_IDS: z.string().default(''),
     APP_URL: z.string().url(),
+    MACOMISYON_HOUSE_URL: z.string().url().refine(value => {
+      const url = new URL(value)
+      return url.protocol === 'https:' && !url.username && !url.password
+    }).optional(),
     CLERK_SECRET_KEY: z.string().regex(/^sk_(test|live)_.+/),
     SCOLO_TWEETS_ENABLED: z.enum(['true', 'false']).default('false'),
     SCOLO_ZIKAK_SYNC_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -34,6 +38,7 @@ export const env = createEnv({
     SCOLO_ENVIRONMENT: process.env.SCOLO_ENVIRONMENT,
     SCOLO_ADMIN_USER_IDS: process.env.SCOLO_ADMIN_USER_IDS,
     APP_URL: process.env.APP_URL,
+    MACOMISYON_HOUSE_URL: process.env.MACOMISYON_HOUSE_URL,
     CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
     SCOLO_TWEETS_ENABLED: process.env.SCOLO_TWEETS_ENABLED,
     SCOLO_ZIKAK_SYNC_ENABLED: process.env.SCOLO_ZIKAK_SYNC_ENABLED,
