@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import React from 'react'
 import { ImageResponse } from 'next/og'
+import { readWeaponImage } from '../arcade/artwork'
 import { socialCardVersion } from './preview-data'
 import { SOCIAL_HEIGHT, SOCIAL_TITLE, SOCIAL_WIDTH, type SocialCardData } from '../../utils/social-preview'
 
@@ -21,7 +22,7 @@ function loadFonts() {
 async function weaponImage(weapon: NonNullable<SocialCardData['weapon']>) {
   let image = images.get(weapon)
   if (!image) {
-    image = readFile(join(process.cwd(), 'public', `${weapon}.png`)).then(bytes => `data:image/png;base64,${bytes.toString('base64')}`)
+    image = readWeaponImage(weapon).then(bytes => `data:image/png;base64,${bytes.toString('base64')}`)
     images.set(weapon, image)
     void image.catch(() => images.delete(weapon))
   }

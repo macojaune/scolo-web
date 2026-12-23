@@ -1,3 +1,4 @@
+import { campaignGames, visibleTool } from '../arcade/unlocks'
 import { queueResults } from '../mail/outbox'
 import { databaseWrite } from '../db/write'
 import { randomUUID } from 'node:crypto'
@@ -155,10 +156,16 @@ export class GameService {
         group.participants.add(String(ticket.player_id))
         grouped.set(key, group)
       }
-      const history: Appearance[] = (await query(transaction, 'SELECT * FROM "scolo-data" WHERE created_at IS NOT NULL ORDER BY created_at DESC, id DESC'))
+      const now = this.clock().getTime()
+      const history: Appearance[] = (await query(transaction, 'SELECT * FROM "scolo-data" WHERE created_at <= ? ORDER BY created_at DESC, id DESC', [Math.floor(now / 1000)]))
         .map(row => ({ id: Number(row.id), occurredAt: iso(Number(row.created_at) * 1000), tool: String(row.tool ?? 'inconnu') }))
       const settlement = (await query(transaction, 'SELECT * FROM scolo_settlements ORDER BY declared_at DESC, round_id DESC LIMIT 1'))[0]
+      const games = campaignGames(history, now)
+      for (const row of history) row.tool = visibleTool(row.tool, games)
+      const recentResult = settlement ? await this.storedSettlement(transaction, settlement) : null
+      if (recentResult) recentResult.tool = visibleTool(recentResult.tool, games)
       return {
+        games,
         environment: this.environment, walletMode: this.walletMode, isSimulated: this.environment !== 'prod',
         round: {
           id: String(round.id), openedAt: iso(round.opened_at), pot, startingPot,
@@ -172,7 +179,7 @@ export class GameService {
           })),
         },
         lastAppearance: history[0] ?? null, history,
-        recentResult: settlement ? await this.storedSettlement(transaction, settlement) : null,
+        recentResult,
       }
     })
   }

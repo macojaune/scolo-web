@@ -27,6 +27,20 @@ export function useScoreRecovery(game: ArcadeGame = 'sandale') {
   const loadedFor = useRef<string | null | undefined>(undefined)
   const attemptedClaims = useRef(new Set<string>())
 
+  const claimScore = useCallback(async () => {
+    if (!userId) return
+    setClaiming(true)
+    setError(null)
+    try {
+      const result = await claim({ viewerId: userId, game })
+      if (result.reward.credited > 0) setBonus({ key: `${userId}:${result.reward.total}`, amount: result.reward.credited, total: result.reward.total, viewerId: userId })
+      acknowledgeScore(result.id, game)
+      setSaved({ ...result, viewerId: userId })
+      await Promise.all([utils.arcade.pending.invalidate(), utils.arcade.leaderboard.invalidate(), utils.arcade.standings.invalidate(), utils.app.me.invalidate()])
+    } catch (cause) { setError(recoveryError(cause)) }
+    finally { setClaiming(false) }
+  }, [claim, userId, utils, game])
+
   const drain = useCallback(async () => {
     if (draining.current) return
     draining.current = true
@@ -44,13 +58,24 @@ export function useScoreRecovery(game: ArcadeGame = 'sandale') {
         }
         attempted.add(item.token)
         const result = item.submission ? await finish({ ...item.submission, game }) : await restore({ token: item.token, game })
-        if (result?.claimed && viewerId) { acknowledgeScore(result.id, game); setSaved({ ...result, viewerId }) }
-        else if (result) markScoreDurable(item.token, result.id, game)
-        else if (item.id) acknowledgeScore(item.id, game)
+        if (!result) {
+          if (item.id) acknowledgeScore(item.id, game)
+          continue
+        }
+        markScoreDurable(item.token, result.id, game)
+        if (result.claimed && viewerId) {
+          acknowledgeScore(result.id, game)
+          setSaved({ ...result, viewerId })
+        } else if (item.submission && viewerId) {
+          // A return to the current game unmounts this hook. Finish associating
+          // this receipt in the same async operation, without waiting for a render.
+          attemptedClaims.current.add(`${viewerId}:${result.id}`)
+          await claimScore()
+        }
       }
     } catch (cause) { setError(recoveryError(cause)) }
     finally { draining.current = false; setBusy(false) }
-  }, [finish, restore, utils, viewerId, game])
+  }, [finish, restore, utils, viewerId, game, claimScore])
 
   useEffect(() => {
     if (loadedFor.current !== viewerId) { loadedFor.current = viewerId; void drain() }
@@ -63,20 +88,6 @@ export function useScoreRecovery(game: ArcadeGame = 'sandale') {
     }
   }, [drain, viewerId])
 
-  const claimScore = useCallback(async () => {
-    if (!userId || !pending.data || pending.data.otherAccount) return
-    setClaiming(true)
-    setError(null)
-    try {
-      const result = await claim({ viewerId: userId, game })
-      if (result.reward.credited > 0) setBonus({ key: `${userId}:${result.reward.total}`, amount: result.reward.credited, total: result.reward.total, viewerId: userId })
-      acknowledgeScore(result.id, game)
-      setSaved({ ...result, viewerId: userId })
-      await Promise.all([utils.arcade.pending.invalidate(), utils.arcade.leaderboard.invalidate(), utils.arcade.standings.invalidate(), utils.app.me.invalidate()])
-    } catch (cause) { setError(recoveryError(cause)) }
-    finally { setClaiming(false) }
-  }, [claim, pending.data, userId, utils, game])
-
   useEffect(() => {
     if (!isSignedIn || !userId || !pending.data || pending.data.claimed || pending.data.otherAccount || busy) return
     const key = `${userId}:${pending.data.id}`
@@ -87,5 +98,5 @@ export function useScoreRecovery(game: ArcadeGame = 'sandale') {
 
   return { isLoaded, isSignedIn, viewerId, busy, claiming, pending, error,
     saved: saved?.viewerId === userId ? saved : null, bonus: bonus?.viewerId === userId ? bonus : null,
-    retry: () => pending.data && userId && !pendingScores(game).some(score => score.submission) ? claimScore() : drain() }
+    retry: () => pending.data && !pending.data.otherAccount && userId && !pendingScores(game).some(score => score.submission) ? claimScore() : drain() }
 }

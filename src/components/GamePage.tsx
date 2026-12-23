@@ -8,7 +8,8 @@ import SandaleEasterEgg from '~/components/sandale/SandaleEasterEgg'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import SandaleLeaderboard from '~/components/sandale/SandaleLeaderboard'
-import { leaderboardGame, leaderboardPath } from '~/game/arcade-links'
+import { leaderboardPath, linkedGame as readGame, playPath } from '~/game/arcade-links'
+import { gameTitle, type ArcadeGame } from '~/game/weapons/catalog'
 import EncounterHistory from '~/components/EncounterHistory'
 import PredictionGame from '~/components/PredictionGame'
 import ZikakLabel from '~/components/ZikakLabel'
@@ -25,18 +26,20 @@ import {
   formatTime,
 } from '~/utils/game-format'
 
-export default function GamePage() {
+export default function GamePage({ houseUrl }: { houseUrl: string | null }) {
   const router = useRouter()
-  const recordsGame = router.isReady ? leaderboardGame(router.query.classement) : null
-  const recordsOpen = recordsGame !== null
-  const playCoutelas = router.isReady && router.query.jeu === 'coutelas' && !recordsOpen
-  function leaveCoutelas() {
+  const game = api.app.game.useQuery(undefined, { refetchInterval: 15000 })
+  const games = game.data?.games ?? []
+  const recordsGame = readGame(router.query.classement, games)
+  const linkedGame = !recordsGame ? readGame(router.query.jeu, games) : undefined
+
+  function leaveGame() {
     const query = { ...router.query }
     delete query.jeu
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false })
   }
-  function changeRecords(next: 'coutelas' | 'sandale' | null) {
-    if (!recordsOpen) return
+  function changeRecords(next: ArcadeGame | null) {
+    if (!recordsGame) return
     const query = { ...router.query }
     if (next) query.classement = next
     else delete query.classement
@@ -49,7 +52,6 @@ export default function GamePage() {
   const activeUser = useRef(userId)
   activeUser.current = userId
   const utils = api.useUtils()
-  const game = api.app.game.useQuery(undefined, { refetchInterval: 15000 })
   const me = api.app.me.useQuery(
     { viewerId: userId ?? '' },
     { enabled: Boolean(isSignedIn && joinedUser === userId), retry: false }
@@ -186,13 +188,14 @@ export default function GamePage() {
                 j’apprécie le moins, ce site est un moyen de combler mon
                 insomnie et de pleurer ma peine en public. Je ne sais pas si
                 j’habite chez eux ou s’ils habitent chez moi. Tout ce que je
-                sais, c’est que mon budget Digrain est trop élevé.{' '}
+                sais, c’est que mon budget insecticide est trop élevé.{' '}
                 <span>Si ta tante a une maison à louer, fais-moi signe.</span>
               </p>
             </section>
             <div className="observation-layout">
               <CurrentRun game={game.data} />
-              <LastEncounter game={game.data} recordsOpen={recordsOpen} linkedGame={playCoutelas} />
+              <LastEncounter game={game.data} recordsOpen={Boolean(recordsGame)}
+                linkedGame={linkedGame} leaveGame={leaveGame} />
             </div>
             <EncounterHistory history={game.data.history} />
             <PredictionGame
@@ -208,19 +211,20 @@ export default function GamePage() {
         )}
         <footer className="site-footer">
           <p className="footer-signature">
-            Barricadé entre deux coups de digrain par{' '}
+            Barricadé entre deux apparitions par{' '}
             <a href="https://marvinl.com">{PUBLIC_NAME}</a>
           </p>
           <p className="footer-details">
             <span>Parie avec des points fictifs. Aucun argent réel.</span>
-            <Link href={leaderboardPath('sandale')} shallow scroll={false} aria-haspopup="dialog">Classement de la sandale</Link>
-            <Link href={leaderboardPath('coutelas')} shallow scroll={false} aria-haspopup="dialog">Classement du coutelas</Link>
+            {games.map(id => <Link key={id} href={leaderboardPath(id)} shallow scroll={false} aria-haspopup="dialog">
+              {rankingNames[id]}
+            </Link>)}
+            {houseUrl && <a href={houseUrl}>La maison Scolo sur Maco’misyon</a>}
             <Link href="/confidentialite">Confidentialité</Link>
           </p>
         </footer>
-        {playCoutelas && <WeaponEasterEgg game="coutelas" recordsOpen={false} onExitLink={leaveCoutelas} />}
-        <SandaleLeaderboard game={recordsGame ?? 'sandale'} view="records" open={recordsOpen}
-          onRecordsGameChange={changeRecords} onClose={() => changeRecords(null)} />
+        {games.length > 0 && <SandaleLeaderboard game={recordsGame ?? games[0]} games={games} view="records" open={Boolean(recordsGame)}
+          onRecordsGameChange={changeRecords} onClose={() => changeRecords(null)} />}
       </div>
     </div>
   )
@@ -276,43 +280,58 @@ function CurrentRun({ game }: { game: PublicGame }) {
   )
 }
 
-function LastEncounter({ game, recordsOpen, linkedGame }: { game: PublicGame; recordsOpen: boolean; linkedGame: boolean }) {
+const rankingNames = { sandale: 'Classement de la sandale', coutelas: 'Classement du coutelas', digrain: 'Classement Digrain' }
+const playNames = { sandale: 'à la sandale', coutelas: 'au coutelas', digrain: 'au Digrain' }
+
+function LastEncounter({ game, recordsOpen, linkedGame, leaveGame }: {
+  game: PublicGame
+  recordsOpen: boolean
+  linkedGame?: ArcadeGame
+  leaveGame: () => void
+}) {
   const encounter = game.lastAppearance
-  const weapons: Record<string, string> = {
-    sandale: 'Sandale',
-    coutelas: 'Coutelas',
-    capes: 'CAPES',
-    digrain: 'Digrain',
+  const current = game.games.find(id => id === encounter?.tool)
+  const active = linkedGame ?? current
+  const region = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (linkedGame) region.current?.scrollIntoView({ block: 'center' })
+  }, [linkedGame])
+  const back = current && current !== linkedGame ? `Retour ${playNames[current]}` : 'Retour à la dernière rencontre'
+  const launch = {
+    games: game.games, recordsOpen,
+    onExitLink: linkedGame ? leaveGame : undefined,
+    showScore: Boolean(linkedGame && typeof window !== 'undefined' && window.location.hash === '#score'),
   }
   return (
-    <section className="weapon-region" aria-labelledby="last-encounter-title">
+    <section ref={region} className="weapon-region" aria-labelledby="last-encounter-title">
       <div>
-        <h2 id="last-encounter-title">La dernière rencontre</h2>
-        {encounter ? (
-          <>
+        {linkedGame ? <>
+          <h2 id="last-encounter-title">Mini-jeu</h2>
+          <strong className="replay-title">{gameTitle(linkedGame)}</strong>
+          <button type="button" className="replay-link" onClick={leaveGame}>← {back}</button>
+        </> : <>
+          <h2 id="last-encounter-title">La dernière rencontre</h2>
+          {encounter ? <>
             <time dateTime={encounter.occurredAt}>
               {formatDate(encounter.occurredAt, { year: 'numeric' })}
               <span>à {formatTime(encounter.occurredAt)}</span>
             </time>
             <p className="weapon-caption">
               L’arme du jour :{' '}
-              <strong>{weapons[encounter.tool] ?? encounter.tool}</strong>
+              <strong>{current ? gameTitle(current) : encounter.tool === 'capes' ? 'CAPES' : encounter.tool}</strong>
             </p>
             <p className="weapon-joke">On fait avec ce qu’on a…</p>
-          </>
-        ) : (
-          <p>Aucune rencontre enregistrée.</p>
-        )}
+          </> : <p>Aucune rencontre enregistrée.</p>}
+          {game.games.filter(id => id !== current).map(id => (
+            <Link key={id} className="replay-link" href={playPath(id)} shallow scroll={false}>
+              Rejouer {playNames[id]}
+            </Link>
+          ))}
+        </>}
       </div>
-      {encounter && Object.hasOwn(weapons, encounter.tool) && (
-        linkedGame ? <Image src={`/${encounter.tool}.png`} width={200} height={200} alt={weapons[encounter.tool] ?? encounter.tool} unoptimized /> :
-        encounter.tool === 'sandale' ? <SandaleEasterEgg recordsOpen={recordsOpen} /> : encounter.tool === 'coutelas' ? <WeaponEasterEgg key={encounter.tool} game={encounter.tool} recordsOpen={recordsOpen} /> : <Image
-          src={`/${encounter.tool}.png`}
-          width={200}
-          height={200}
-          alt={weapons[encounter.tool] ?? encounter.tool}
-        />
-      )}
+      {active === 'sandale' ? <SandaleEasterEgg key={linkedGame ?? 'current'} {...launch} />
+        : active ? <WeaponEasterEgg key={linkedGame ?? `current-${current}`} {...launch} game={active} back={back} />
+        : encounter?.tool === 'capes' && <Image src="/capes.png" width={200} height={200} alt="CAPES" />}
     </section>
   )
 }
