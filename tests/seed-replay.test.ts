@@ -21,7 +21,7 @@ async function fixture(t: TestContext, withCoutelas = true) {
   const dir = await mkdtemp(join(tmpdir(), 'scolo-replay-'))
   const client = createClient({ url: `file:${join(dir, 'test.db')}` })
   t.after(async () => { client.close(); await rm(dir, { recursive: true, force: true }) })
-  const service = await createGameService(client, { now: () => now })
+  const service = await createGameService(client, { accountBonus: 3, now: () => now })
   if (withCoutelas) await client.execute(coutelas)
   return { client, service }
 }

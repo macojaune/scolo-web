@@ -205,7 +205,7 @@ test('invalid configuration and invalid content make no network requests', async
 test('settlement through SQLite and real HTTP reaches sent once, with a link and preserved game balances', async t => {
   const { client } = await fixture(t)
   let clock = appearedAt.getTime()
-  const service = await createGameService(client, { walletMode: 'scolo', tweetEnabled: true, now: () => new Date(clock) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', tweetEnabled: true, now: () => new Date(clock) })
   const roundId = (await service.getPublicGame()).round.id
   await service.placePrediction({ userId: 'synthetic-player', displayName: 'pirate_maggma', roundId, predictedAt: new Date(clock + 60_000), stake: 1, idempotencyKey: 'test-buffer-bet' })
   clock += 120_000

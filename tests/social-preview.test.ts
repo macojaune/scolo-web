@@ -13,7 +13,7 @@ test('social preview counts active tickets in the current round, not players or 
   const client = createClient({ url: `file:${join(directory, 'test.db')}` })
   t.after(async () => { client.close(); await rm(directory, { recursive: true, force: true }) })
   let now = new Date('2030-01-01T12:00:00Z')
-  const service = await createGameService(client, { now: () => now })
+  const service = await createGameService(client, { accountBonus: 3, now: () => now })
   const roundId = (await service.getPublicGame()).round.id
   for (const [index, userId] of ['alice', 'alice', 'alice', 'bob'].entries()) {
     await service.placePrediction({ userId, roundId, predictedAt: now, stake: 1, idempotencyKey: `social-test-${index}` })

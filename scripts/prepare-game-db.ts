@@ -88,7 +88,7 @@ export async function prepareGameDatabase(client: Client, options: PreparationOp
     administrator: options.adminClerkId ? {
       clerkUserId: options.adminClerkId,
       displayName: existingAdmin?.displayName ?? options.adminName!,
-      action: existingAdmin ? 'keep-existing' : 'create-player-with-3-zikak',
+      action: existingAdmin ? 'keep-existing' : 'create-player-with-5-zikak',
       currentBalance: existingAdmin?.balance ?? null,
       accessControl: 'SCOLO_ADMIN_USER_IDS reste requis côté serveur ; ce script ne modifie aucun droit Clerk.',
     } : null,

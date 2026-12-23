@@ -164,7 +164,7 @@ test('a failed credit rolls back the claim; enrollment and reward share one welc
   let now = 100000
   try {
     const service = await createArcadeService(client, () => now)
-    const game = await createGameService(client)
+    const game = await createGameService(client, { accountBonus: 3 })
     const session = await service.start('new-player', 'new-player')
     const input = completed(session)
     now += input.elapsedMs + 1000
@@ -281,7 +281,7 @@ test('hosted arcade requires explicit preparation and performs no runtime DDL', 
       return typeof value === 'function' ? value.bind(target) : value
     } })
     await assert.rejects(createArcadeService(hosted, () => now, { allowHosted: true }), /no such table/)
-    await createGameService(client)
+    await createGameService(client, { accountBonus: 3 })
     calls.length = 0
     const service = await createArcadeService(hosted, () => now, { allowHosted: true })
     const session = await service.start('hosted-player', 'hosted-player')

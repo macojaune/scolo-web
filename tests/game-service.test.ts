@@ -21,7 +21,7 @@ async function fixture(t: TestContext) {
   t.after(async () => { client.close(); await rm(directory, { recursive: true, force: true }) })
   let current = START
   let sequence = 0
-  const service = await createGameService(client, { now: () => new Date(current), id: () => `id-${String(++sequence).padStart(6, '0')}` })
+  const service = await createGameService(client, { accountBonus: 3, now: () => new Date(current), id: () => `id-${String(++sequence).padStart(6, '0')}` })
   const roundId = (await service.getPublicGame()).round.id
   return { client, service, roundId, time: (value: number) => { current = value } }
 }
@@ -409,7 +409,7 @@ test('bootstrap keeps historical tables and never imports legacy credit', async 
     "INSERT INTO user (id, email) VALUES ('legacy-identity', 'legacy@example.invalid')",
     "INSERT INTO \"scolo-data\" (id, created_at, tool) VALUES (888, 1700000000, 'sandale')",
   ], 'write')
-  await createGameService(client)
+  await createGameService(client, { accountBonus: 3 })
   await service.ensurePlayer({ userId: 'alice' })
   assert.equal((await service.getPlayerGame('alice')).balance, 3)
   assert.equal((await client.execute('SELECT newCredit FROM credits WHERE id = 77')).rows[0]!.newCredit, 999)
@@ -501,16 +501,16 @@ test('public mode requires an explicit migration and never creates tables automa
   const directory = await mkdtemp(join(tmpdir(), 'scolo-public-schema-test-'))
   const client = createClient({ url: `file:${join(directory, 'test.db')}` })
   t.after(async () => { client.close(); await rm(directory, { recursive: true, force: true }) })
-  await assert.rejects(createGameService(client, { walletMode: 'scolo' }), gameError('CONFIGURATION_ERROR'))
+  await assert.rejects(createGameService(client, { accountBonus: 3, walletMode: 'scolo' }), gameError('CONFIGURATION_ERROR'))
   assert.deepEqual((await client.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows, [])
   await migrateLocalDatabase(client)
-  const service = await createGameService(client, { walletMode: 'scolo', now: () => new Date(START) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', now: () => new Date(START) })
   const game = await service.getPublicGame()
   assert.equal(game.walletMode, 'scolo')
   assert.equal(game.isSimulated, false)
   assert.equal(game.round.pot, 0)
   assert.equal(game.history.length, 0)
-  const sameService = await createGameService(client, { walletMode: 'scolo', now: () => new Date(START + HOUR) })
+  const sameService = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', now: () => new Date(START + HOUR) })
   assert.equal((await sameService.getPublicGame()).round.id, game.round.id)
 })
 
@@ -518,7 +518,7 @@ test('only public settlements queue one tweet atomically; historical catches nev
   const { service: localService, client, roundId, time } = await fixture(t)
   await localService.placePrediction({ userId: 'alice', roundId, predictedAt: new Date(START + DAY), stake: 1, idempotencyKey: 'tweet-game' })
   time(START + 2 * HOUR)
-  const service = await createGameService(client, { walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
   const input = { roundId, observedAt: new Date(START + HOUR), tool: 'sandale' }
   const result = await service.settleRound(input)
   assert.ok(result.appearanceId)
@@ -533,14 +533,14 @@ test('tweet queue errors roll back the settlement while local mode never queues'
   const { service: localService, client, roundId, time } = await fixture(t)
   await localService.placePrediction({ userId: 'alice', roundId, predictedAt: new Date(START + DAY), stake: 1, idempotencyKey: 'tweet-rollback' })
   time(START + 2 * HOUR)
-  const service = await createGameService(client, { walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
   await client.execute("CREATE TRIGGER fail_tweet BEFORE INSERT ON scolo_tweet_outbox BEGIN SELECT RAISE(ABORT, 'test failure'); END")
   const input = { roundId, observedAt: new Date(START + HOUR), tool: 'sandale' }
   await assert.rejects(service.settleRound(input))
   assert.equal((await service.getPublicGame()).round.id, roundId)
   assert.equal((await service.getPlayerGame('alice')).balance, 2)
   assert.equal((await client.execute('SELECT COUNT(*) AS total FROM "scolo-data"')).rows[0]!.total, 0)
-  const local = await createGameService(client, { walletMode: 'local', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
+  const local = await createGameService(client, { accountBonus: 3, walletMode: 'local', tweetEnabled: true, now: () => new Date(START + 2 * HOUR) })
   await local.settleRound(input)
   assert.equal((await client.execute('SELECT COUNT(*) AS total FROM scolo_tweet_outbox')).rows[0]!.total, 0)
 })

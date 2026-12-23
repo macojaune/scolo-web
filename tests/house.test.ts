@@ -53,7 +53,7 @@ test('GET only, short public cache and no initialization or fabricated zeros on 
 
 test('house matches active stakes, distinct participants and the public record podium, independent of the last tool', async () => {
   const now = new Date('2026-12-20T14:00:00Z')
-  const service = await createGameService(client, { now: () => now })
+  const service = await createGameService(client, { accountBonus: 3, now: () => now })
   const { round } = await service.getPublicGame()
   const empty = await houseSnapshot(client, origin, now.getTime())
   assert.equal(empty.pot, 0)
