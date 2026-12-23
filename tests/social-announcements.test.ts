@@ -26,7 +26,7 @@ async function fixture(t: TestContext, options: { environment?: 'prod' | 'dev' |
   await migrateGameDatabase(client)
   let clock = START
   const environment = options.environment ?? 'prod'
-  const service = await createGameService(client, { walletMode: environment === 'prod' ? 'scolo' : 'local', environment, tweetEnabled: true, now: () => new Date(clock) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: environment === 'prod' ? 'scolo' : 'local', environment, tweetEnabled: true, now: () => new Date(clock) })
   const roundId = (await service.getPublicGame()).round.id
   await client.execute({ sql: 'INSERT INTO "scolo-data" (created_at,tool) VALUES (?,?)', args: [(START - 12 * DAY) / 1000, 'sandale'] })
   let sequence = 0
@@ -252,7 +252,7 @@ test('an uncertain or still queued publication blocks later milestones until rec
 test('enabling participation on an existing round announces only newly crossed thresholds', async t => {
   const { client, bet, rows, roundId } = await fixture(t, { environment: 'dev' })
   for (let i = 0; i < 25; i++) await bet(i)
-  const service = await createGameService(client, { walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START) })
+  const service = await createGameService(client, { accountBonus: 3, walletMode: 'scolo', tweetEnabled: true, now: () => new Date(START) })
   for (let i = 25; i < 49; i++) await service.placePrediction({ userId: `new-player-${i}`, roundId, predictedAt: new Date(START + DAY), stake: 1, idempotencyKey: `new-bet-${i}` })
   assert.equal((await rows()).length, 0)
   await service.placePrediction({ userId: 'new-player-49', roundId, predictedAt: new Date(START + DAY), stake: 1, idempotencyKey: 'new-bet-49' })

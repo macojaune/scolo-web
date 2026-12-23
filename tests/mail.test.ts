@@ -23,7 +23,7 @@ async function fixture(t: TestContext, emailEnabled = true) {
   t.after(async () => { db.close(); await rm(directory, { recursive: true, force: true }) })
   await migrateGameDatabase(db)
   let now = start
-  const service = await createGameService(db, { environment: 'prod', walletMode: 'scolo', emailEnabled, now: () => new Date(now) })
+  const service = await createGameService(db, { accountBonus: 3, environment: 'prod', walletMode: 'scolo', emailEnabled, now: () => new Date(now) })
   const roundId = (await service.getPublicGame()).round.id
   const settle = (round = roundId) => service.settleRound({ roundId: round, observedAt: new Date(now-hour), tool: 'sandale' })
   const bet = (userId: string, key: string, days = 1, round = roundId) => service.placePrediction({

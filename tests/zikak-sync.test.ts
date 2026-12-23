@@ -28,6 +28,7 @@ async function fixture(t: TestContext, enabled = true) {
   })
   let current = START
   const service = await createGameService(client, {
+    accountBonus: 3,
     now: () => new Date(current),
     environment: 'dev',
     zikakApplicationId: enabled ? 'scolo-dev' : undefined,
@@ -131,7 +132,7 @@ test('settlement snapshots each subject once; no batch is frozen before identity
   await service.settleRound({ roundId, observedAt: new Date(result.observedAt), tool: 'sandale' })
   assert.equal((await client.execute('SELECT COUNT(*) AS n FROM scolo_zikak_jobs')).rows[0]!.n, 2)
   await assert.rejects(
-    createGameService(client, { environment: 'dev', zikakApplicationId: 'scolo-dev-other' }),
+    createGameService(client, { accountBonus: 3, environment: 'dev', zikakApplicationId: 'scolo-dev-other' }),
     /autre application/
   )
 })
