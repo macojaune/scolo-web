@@ -27,7 +27,7 @@ const { getArcadeService } = await import('../src/server/arcade/runtime')
 const { createGameService } = await import('../src/server/game/service')
 const { campaignGames } = await import('../src/server/arcade/unlocks')
 const client = getDatabaseClient(env)
-const service = await createGameService(client)
+const service = await createGameService(client, { accountBonus: 3 })
 after(async () => { client.close(); await rm(directory, { recursive: true, force: true }) })
 
 const req = { method: 'GET', headers: { host: 'localhost:3092', origin }, cookies: {} } as NextApiRequest

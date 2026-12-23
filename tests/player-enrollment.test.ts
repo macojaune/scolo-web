@@ -24,9 +24,9 @@ test('enrollment distinguishes a new player from a returning player without chan
 
   assert.equal(first.created, true)
   assert.deepEqual(returning, { ...first, created: false })
-  assert.equal(first.balance, 3)
+  assert.equal(first.balance, 5)
   const entries = await client.execute("SELECT amount FROM scolo_wallet_entries WHERE kind = 'welcome'")
-  assert.deepEqual(entries.rows.map(row => Number(row.amount)), [3])
+  assert.deepEqual(entries.rows.map(row => Number(row.amount)), [5])
 })
 
 test('concurrent enrollments report exactly one creation and preserve a single player and wallet', async t => {
@@ -35,7 +35,7 @@ test('concurrent enrollments report exactly one creation and preserve a single p
 
   assert.equal(results.filter(result => result.created).length, 1)
   assert.equal(new Set(results.map(result => result.id)).size, 1)
-  assert.ok(results.every(result => result.balance === 3))
+  assert.ok(results.every(result => result.balance === 5))
   for (const table of ['scolo_players', 'scolo_wallets', 'scolo_wallet_entries']) {
     const count = await client.execute(`SELECT COUNT(*) AS total FROM ${table}`)
     assert.equal(Number(count.rows[0]!.total), 1)

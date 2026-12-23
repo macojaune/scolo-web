@@ -26,7 +26,7 @@ import {
   type SettlementResult,
 } from './types'
 
-interface ClockOptions { now?: () => Date; id?: () => string; walletMode?: WalletMode; environment?: ApplicationEnvironment; tweetEnabled?: boolean; emailEnabled?: boolean; zikakApplicationId?: string }
+interface ClockOptions { now?: () => Date; id?: () => string; walletMode?: WalletMode; environment?: ApplicationEnvironment; tweetEnabled?: boolean; emailEnabled?: boolean; zikakApplicationId?: string; /** Starting balance of a new account, 5 by default. */ accountBonus?: number }
 type Connection = Pick<Client, 'execute'> | Transaction
 
 function iso(value: unknown) { return new Date(Number(value)).toISOString() }
@@ -60,11 +60,13 @@ export class GameService {
   private readonly emailEnabled: boolean
   private readonly tweetEnabled: boolean
   private readonly zikakApplicationId?: string
+  private readonly accountBonus?: number
   private readonly environment: ApplicationEnvironment
 
   constructor(private readonly client: Client, options: ClockOptions = {}) {
     this.clock = options.now ?? (() => new Date())
     this.newId = options.id ?? randomUUID
+    this.accountBonus = options.accountBonus
     this.walletMode = options.walletMode ?? 'local'
     this.environment = options.environment ?? (this.walletMode === 'local' ? 'local' : 'prod')
     this.emailEnabled = this.environment === 'prod' && this.walletMode === 'scolo' && options.emailEnabled === true
@@ -111,7 +113,7 @@ export class GameService {
   }
 
   private async ensurePlayerIn(transaction: Transaction, input: PlayerInput, now: number) {
-    return ensurePlayerInTransaction(transaction, input, { now, id: this.newId })
+    return ensurePlayerInTransaction(transaction, input, { now, id: this.newId, accountBonus: this.accountBonus })
   }
 
   private async ledger(transaction: Transaction, playerId: string, amount: number, kind: string, reference: string, now: number) {

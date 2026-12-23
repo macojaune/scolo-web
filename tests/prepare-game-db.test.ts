@@ -28,7 +28,7 @@ test('default preparation is read-only and reports the exact intended admin crea
   const schema = (await client.execute('SELECT * FROM sqlite_master ORDER BY name')).rows
   const report = await prepareGameDatabase(client, admin)
   assert.equal(report.applied, false)
-  assert.equal(report.plan.administrator?.action, 'create-player-with-3-zikak')
+  assert.equal(report.plan.administrator?.action, 'create-player-with-5-zikak')
   assert.equal(report.plan.opensRound, false)
   assert.ok(report.plan.tablesToCreate.includes('scolo_wallet_entries'))
   assert.deepEqual((await client.execute('SELECT * FROM sqlite_master ORDER BY name')).rows, schema)
@@ -51,7 +51,7 @@ test('remote migration does not send SQLite-only busy_timeout to the HTTP servic
   })
   await prepareGameDatabase(remote, { ...admin, apply: true })
   assert.deepEqual((await client.execute('SELECT * FROM "scolo-data"')).rows, before)
-  assert.equal((await client.execute('SELECT balance FROM scolo_wallets')).rows[0]!.balance, 3)
+  assert.equal((await client.execute('SELECT balance FROM scolo_wallets')).rows[0]!.balance, 5)
   assert.equal((await client.execute('SELECT COUNT(*) AS n FROM scolo_rounds')).rows[0]!.n, 0)
 })
 
@@ -64,8 +64,8 @@ test('explicit preparation creates one welcome balance without a round and is id
   assert.equal(second.plan.administrator?.action, 'keep-existing')
   assert.deepEqual((await prepareGameDatabase(client, admin)).tables, first.tables)
   assert.equal((await client.execute('SELECT COUNT(*) AS n FROM scolo_players')).rows[0]!.n, 1)
-  assert.equal((await client.execute('SELECT balance FROM scolo_wallets')).rows[0]!.balance, 3)
-  assert.equal((await client.execute("SELECT COUNT(*) AS n FROM scolo_wallet_entries WHERE kind = 'welcome' AND amount = 3")).rows[0]!.n, 1)
+  assert.equal((await client.execute('SELECT balance FROM scolo_wallets')).rows[0]!.balance, 5)
+  assert.equal((await client.execute("SELECT COUNT(*) AS n FROM scolo_wallet_entries WHERE kind = 'welcome' AND amount = 5")).rows[0]!.n, 1)
   for (const name of ['scolo_rounds', 'scolo_predictions', 'scolo_settlements', 'scolo_tweet_outbox']) {
     assert.equal((await client.execute(`SELECT COUNT(*) AS n FROM ${name}`)).rows[0]!.n, 0)
   }
@@ -76,7 +76,7 @@ test('explicit preparation creates one welcome balance without a round and is id
 test('repeating preparation never refills a previously used balance or changes its identity', async t => {
   const { client } = await fixture(t)
   await prepareGameDatabase(client, { ...admin, apply: true })
-  await client.execute('UPDATE scolo_wallets SET balance = 1 WHERE balance = 3')
+  await client.execute('UPDATE scolo_wallets SET balance = 1 WHERE balance = 5')
   await prepareGameDatabase(client, { ...admin, adminName: 'different-name', apply: true })
   assert.equal((await client.execute('SELECT balance FROM scolo_wallets')).rows[0]!.balance, 1)
   assert.equal((await client.execute('SELECT display_name FROM scolo_players')).rows[0]!.display_name, 'macojaune')
