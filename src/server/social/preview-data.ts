@@ -26,7 +26,7 @@ export function unavailableSocialCardData(): SocialCardData {
 
 /** Reuse the public game's counting rules without initialize(), writes or migrations. */
 export async function readSocialCardData(client: Client, mode: WalletMode, now = new Date()) {
-  const game = await new GameService(client, { walletMode: mode }).getPublicGame()
+  const game = await new GameService(client, { walletMode: mode, now: () => now }).getPublicGame()
   return socialCardData(game, now)
 }
 

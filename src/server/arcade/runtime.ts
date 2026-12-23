@@ -2,11 +2,14 @@ import type { ArcadeGame } from '../../game/weapons/catalog'
 import type { Client } from '@libsql/client'
 import { env } from '../../env.js'
 import { getDatabaseClient } from '../db'
-import { createArcadeService } from './service'
+import { ArcadeError, createArcadeService } from './service'
+import { unlockedGames } from './unlocks'
 
 const services = new WeakMap<Client, Map<ArcadeGame, ReturnType<typeof createArcadeService>>>()
-export function getArcadeService(game: ArcadeGame = 'sandale') {
+export async function getArcadeService(game: ArcadeGame = 'sandale') {
   const client = getDatabaseClient(env)
+  // The service is cached, authorization never is.
+  if (!(await unlockedGames(client)).includes(game)) throw new ArcadeError('NOT_FOUND', 'Jeu indisponible.')
   let games = services.get(client)
   if (!games) { games = new Map(); services.set(client, games) }
   let promise = games.get(game)
